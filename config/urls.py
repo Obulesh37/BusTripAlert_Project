@@ -1,0 +1,32 @@
+"""Root URL configuration for BusTripAlert.
+
+Includes core authentication/dashboard routes and clean integration mount points
+for future feature modules.
+"""
+
+from django.conf import settings
+from django.conf.urls.static import static
+from django.contrib import admin
+from django.urls import include, path
+
+urlpatterns = [
+    path('admin/', admin.site.urls),
+    path('', include('apps.accounts.urls')),
+    path('api/accounts/', include('apps.accounts.api_urls')),
+
+    # Future modular app URL boundaries (currently empty placeholder routers)
+    path('passengers/', include('apps.passengers.urls')),
+    path('operators/', include('apps.operators.urls')),
+    path('buses/', include('apps.buses.urls')),
+    path('routes/', include('apps.routes.urls')),
+    path('bookings/', include('apps.bookings.urls')),
+    path('tracking/', include('apps.tracking.urls')),
+    path('notifications/', include('apps.notifications.urls')),
+    path('payments/', include('apps.payments.urls')),
+    path('support/', include('apps.support.urls')),
+    path('admin-panel/', include('apps.admin_panel.urls')),
+    path('demo/', include('apps.demo.urls')),
+]
+
+if settings.DEBUG:
+    urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
