@@ -13,7 +13,9 @@ from .views import (
     OperatorPendingListView,
     OperatorRejectView,
     OperatorRegisterView,
+    OperatorMeView,
     UserListView,
+    UserDetailView,
     EmailTokenView,
 )
 
@@ -26,8 +28,10 @@ urlpatterns = [
     path('logout/', LogoutView.as_view(), name='logout'),
     path('demo/', DemoAreaView.as_view(), name='demo-area'),
     path('users/', UserListView.as_view(), name='user-list'),
+    path('users/<int:pk>/', UserDetailView.as_view(), name='user-detail'),
     path('operators/', OperatorListView.as_view(), name='operator-list'),
     path('operators/pending/', OperatorPendingListView.as_view(), name='operator-pending'),
+    path('operators/me/', OperatorMeView.as_view(), name='operator-me'),
     path('operators/<int:pk>/', OperatorDetailView.as_view(), name='operator-detail'),
     path('operators/<int:pk>/approve/', OperatorApproveView.as_view(), name='operator-approve'),
     path('operators/<int:pk>/reject/', OperatorRejectView.as_view(), name='operator-reject'),

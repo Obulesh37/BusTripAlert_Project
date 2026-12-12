@@ -24,13 +24,12 @@ function App() {
             <Route path="/register" element={<RegisterPage />} />
             <Route path="/operator/register" element={<OperatorRegisterPage />} />
             <Route path="/unauthorized" element={<UnauthorizedPage />} />
-            <Route element={<ProtectedRoute />}>
-              <Route path="/dashboard" element={<DashboardPage />} />
-              <Route path="/pending-approval" element={<StatusPage status="pending" />} />
-              <Route path="/rejected" element={<StatusPage status="rejected" />} />
-              <Route path="/admin" element={<ProtectedRoute role="admin"><AdminDashboardPage /></ProtectedRoute>} />
-              <Route path="/demo" element={<DemoPage />} />
-            </Route>
+            <Route path="/dashboard" element={<ProtectedRoute role="customer"><DashboardPage /></ProtectedRoute>} />
+            <Route path="/operator" element={<ProtectedRoute role="operator" operatorApproved><DashboardPage /></ProtectedRoute>} />
+            <Route path="/pending-approval" element={<ProtectedRoute role="operator" operatorStatus="pending"><StatusPage status="pending" /></ProtectedRoute>} />
+            <Route path="/rejected" element={<ProtectedRoute role="operator" operatorStatus="rejected"><StatusPage status="rejected" /></ProtectedRoute>} />
+            <Route path="/admin" element={<ProtectedRoute role="admin"><AdminDashboardPage /></ProtectedRoute>} />
+            <Route path="/demo" element={<ProtectedRoute role="demo"><DemoPage /></ProtectedRoute>} />
           </Route>
         </Routes>
       </AuthProvider>

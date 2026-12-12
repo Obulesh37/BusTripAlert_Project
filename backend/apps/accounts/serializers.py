@@ -94,3 +94,14 @@ class OperatorProfileSerializer(serializers.ModelSerializer):
             'approval_status', 'rejection_reason', 'is_active',
             'created_at', 'updated_at',
         )
+
+
+class AdminUserUpdateSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = User
+        fields = ('role', 'is_active')
+
+    def validate_role(self, value):
+        if value not in dict(User.Role.choices):
+            raise serializers.ValidationError('Invalid role.')
+        return value
