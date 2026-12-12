@@ -16,11 +16,27 @@ export default function LoginPage() {
     setLoading(true)
     try {
       const user = await login(form.email, form.password)
-      if (user.role === 'admin') navigate('/admin')
-      else if (user.role === 'operator') {
-        navigate(user.operator_profile?.approval_status === 'approved' ? '/dashboard' : user.operator_profile?.approval_status === 'rejected' ? '/rejected' : '/pending-approval')
-      } else if (user.role === 'demo') navigate('/demo')
-      else navigate('/dashboard')
+      switch (user?.role) {
+        case 'customer':
+          navigate('/dashboard', { replace: true })
+          break
+        case 'operator': {
+          const approvalStatus = user.operator_profile?.approval_status
+          if (approvalStatus === 'approved') navigate('/operator', { replace: true })
+          else if (approvalStatus === 'pending') navigate('/pending-approval', { replace: true })
+          else if (approvalStatus === 'rejected') navigate('/rejected', { replace: true })
+          else navigate('/unauthorized', { replace: true })
+          break
+        }
+        case 'admin':
+          navigate('/admin', { replace: true })
+          break
+        case 'demo':
+          navigate('/demo', { replace: true })
+          break
+        default:
+          navigate('/unauthorized', { replace: true })
+      }
     } catch (requestError) {
       setError(requestError.response?.data?.detail || 'Invalid email or password.')
     } finally {
