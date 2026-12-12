@@ -149,5 +149,6 @@ npm run build
 <!--  don't remove this  -->
 ### Admin details
 http://127.0.0.1:8000/admin/
-bus@gmail.com
-bus@123
+
+email : bus@gmail.com
+password : bus@123
