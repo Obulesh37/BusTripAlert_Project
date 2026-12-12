@@ -1,0 +1,15 @@
+body {
+  min-height: 100vh;
+  background: #f4f7fb;
+  color: #1f2937;
+  font-family: Inter, "Segoe UI", Arial, sans-serif;
+}
+
+.form-card {
+  max-width: 520px;
+  width: 100%;
+}
+
+.navbar-brand {
+  letter-spacing: 0.2px;
+}
