@@ -143,3 +143,10 @@ npm run build
 - Targeted Django tests passed: 5 tests.
 - Frontend production build completed successfully.
 - Health endpoint, CORS, customer registration, login, protected user endpoint, and logout were verified through HTTP.
+
+
+
+
+<!-- Admin details -->
+bus@gmail.com
+bus@123
