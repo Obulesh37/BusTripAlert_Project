@@ -14,12 +14,23 @@ from config.views import HealthCheckAPIView
 urlpatterns = [
     path('admin/', admin.site.urls),
     path('', include('apps.accounts.urls')),
+
+    # API version 1
+    path('api/v1/health/', HealthCheckAPIView.as_view(), name='api_v1_health'),
+    path('api/v1/accounts/', include('apps.accounts.api_urls')),
+    path('api/v1/operators/', include('apps.operators.api_urls')),
+    path('api/v1/demo/', include('apps.demo.api_urls')),
+
+    # Backward-compatible health alias
     path('api/health/', HealthCheckAPIView.as_view(), name='api_health'),
+<<<<<<< HEAD
     path('api/accounts/', include('apps.accounts.api_urls', namespace='accounts_api')),
     path('api/operators/', include('apps.operators.api_urls', namespace='operators_api')),
     path('api/demo/', include('apps.demo.api_urls', namespace='demo_api')),
     path('api/v1/health/', HealthCheckAPIView.as_view(), name='api_v1_health'),
     path('api/v1/', include('config.api_urls')),
+=======
+>>>>>>> 4d128c013753f069421e9c4e7e621b7796ae9171
 
     # Modular app routes
     path('passengers/', include('apps.passengers.urls')),
