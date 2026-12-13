@@ -1,7 +1,7 @@
 """
 Django settings for BusTripAlert (Smart Bus Boarding Alert System).
 
-Environment variables are loaded from `.env` at project root via python-dotenv.
+Environment variables are loaded from `.env` in the backend directory via python-dotenv.
 """
 
 import os
@@ -118,34 +118,11 @@ WSGI_APPLICATION = 'config.wsgi.application'
 ASGI_APPLICATION = 'config.asgi.application'
 
 
-# Database (MySQL configured strictly from environment variables)
-DB_NAME = os.environ.get('DB_NAME')
-DB_USER = os.environ.get('DB_USER')
-DB_PASSWORD = os.environ.get('DB_PASSWORD')
-DB_HOST = os.environ.get('DB_HOST', 'localhost')
-DB_PORT = os.environ.get('DB_PORT', '3306')
-
-if not DB_NAME or not DB_USER or DB_PASSWORD is None:
-    raise ImproperlyConfigured(
-        'Database configuration (DB_NAME, DB_USER, DB_PASSWORD) must be set via environment variables.'
-    )
-
+# Database (SQLite)
 DATABASES = {
     'default': {
-        'ENGINE': 'django.db.backends.mysql',
-        'NAME': DB_NAME,
-        'USER': DB_USER,
-        'PASSWORD': DB_PASSWORD,
-        'HOST': DB_HOST,
-        'PORT': DB_PORT,
-        'OPTIONS': {
-            'charset': 'utf8mb4',
-            'init_command': "SET sql_mode='STRICT_TRANS_TABLES'",
-        },
-        'TEST': {
-            'CHARSET': 'utf8mb4',
-            'COLLATION': 'utf8mb4_unicode_ci',
-        },
+        'ENGINE': 'django.db.backends.sqlite3',
+        'NAME': BASE_DIR / 'db.sqlite3',
     }
 }
 

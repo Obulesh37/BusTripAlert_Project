@@ -2,7 +2,7 @@
 
 **Smart Bus Boarding Alert System**
 
-BusTripAlert is a Django and MySQL web platform under development for passengers, bus operators, and platform administrators. The current implementation provides the complete authentication foundation, role-based dashboards, account administration, and session-based REST APIs.
+BusTripAlert is a Django and SQLite web platform under development for passengers, bus operators, and platform administrators. The current implementation provides the complete authentication foundation, role-based dashboards, account administration, and session-based REST APIs.
 
 **Current project stage:** Authentication and role-management foundation
 
@@ -90,7 +90,7 @@ Bus search, booking, GPS, payment, notification, and support behavior is not yet
 |---|---|
 | Backend | Python, Django |
 | REST API | Django REST Framework |
-| Database | MySQL |
+| Database | SQLite |
 | Frontend | HTML, CSS, JavaScript, Bootstrap 5 |
 | Icons | Bootstrap Icons |
 | Authentication | Django sessions and custom email user model |
@@ -104,33 +104,35 @@ Bus search, booking, GPS, payment, notification, and support behavior is not yet
 
 ```text
 BusTripAlert/
-|-- config/                 Django project configuration
-|-- apps/
-|   |-- accounts/           Authentication, roles, dashboards, and APIs
-|   |-- passengers/         Future passenger features
-|   |-- operators/          Future operator features
-|   |-- buses/              Future fleet management
-|   |-- routes/             Future routes and schedules
-|   |-- bookings/           Future bookings and QR tickets
-|   |-- tracking/           Future live GPS tracking
-|   |-- notifications/      Future alerts
-|   |-- payments/           Future payment processing
-|   |-- support/            Future support system
-|   |-- admin_panel/        Future platform tools
-|   `-- demo/               Demonstration module
-|-- templates/              Shared and role-based HTML templates
-|-- static/                 CSS and JavaScript
-|-- media/                  Uploaded media files
-|-- manage.py               Django command-line application
-|-- requirements.txt        Python dependencies
-`-- .env                    Private environment configuration
+|-- backend/                Django REST API and server-rendered pages
+|   |-- config/             Django project configuration
+|   |-- apps/
+|   |   |-- accounts/       Authentication, roles, dashboards, and APIs
+|   |   |-- passengers/     Future passenger features
+|   |   |-- operators/      Future operator features
+|   |   |-- buses/          Future fleet management
+|   |   |-- routes/         Future routes and schedules
+|   |   |-- bookings/       Future bookings and QR tickets
+|   |   |-- tracking/       Future live GPS tracking
+|   |   |-- notifications/  Future alerts
+|   |   |-- payments/       Future payment processing
+|   |   |-- support/        Future support system
+|   |   |-- admin_panel/    Future platform tools
+|   |   `-- demo/           Demonstration module
+|   |-- templates/          Shared and role-based HTML templates
+|   |-- static/             CSS and JavaScript
+|   |-- media/              Uploaded media files
+|   |-- manage.py           Django command-line application
+|   |-- requirements.txt    Python dependencies
+|   `-- .env                Private backend environment configuration
+`-- frontend/               React and Vite client application
 ```
 
 ---
 
 ## Database
 
-The application uses MySQL and the custom Django user model `apps.accounts.models.User`.
+The application uses SQLite and the custom Django user model `apps.accounts.models.User`.
 
 The main implemented table is `accounts_user`, which stores:
 
@@ -180,26 +182,22 @@ python -m venv .venv
 ### 2. Install dependencies
 
 ```powershell
-pip install -r requirements.txt
+pip install -r backend\requirements.txt
 ```
 
-### 3. Configure MySQL
+### 3. Configure environment
 
-Copy `.env.example` to `.env`, then set the database and security values:
+Copy `backend\.env.example` to `backend\.env`, then set the security values:
 
 ```text
 SECRET_KEY=replace-with-a-strong-secret-key
 DEBUG=True
-DB_NAME=BusTripAlert_database
-DB_USER=your_mysql_user
-DB_PASSWORD=your_mysql_password
-DB_HOST=localhost
-DB_PORT=3306
 ```
 
 ### 4. Run migrations
 
 ```powershell
+cd backend
 python manage.py makemigrations
 python manage.py migrate
 ```
@@ -217,9 +215,18 @@ python manage.py runserver
 ```
 
 Open:
-
 ```text
 http://127.0.0.1:8000/
+```
+
+### 7. Start the frontend
+
+In a separate terminal:
+
+```powershell
+cd frontend
+npm install
+npm run dev
 ```
 
 ---
@@ -250,6 +257,7 @@ http://127.0.0.1:8000/
 Run Django system checks:
 
 ```powershell
+cd backend
 python manage.py check
 ```
 
