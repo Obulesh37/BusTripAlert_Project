@@ -138,6 +138,22 @@ class OperatorRegistrationAndApprovalTests(TestCase):
         self.client_api.force_authenticate(user=self.admin)
         self.assertEqual(self.client_api.get(detail_a_url).status_code, status.HTTP_200_OK)
 
+    def test_admin_cannot_approve_or_reject_own_operator_profile(self):
+        self._register_operator('hybrid.admin@example.com', 'LIC-HYBRID-1', 'Hybrid Fleet')
+        hybrid = User.objects.get(email='hybrid.admin@example.com')
+        hybrid.role = User.Role.ADMIN
+        hybrid.is_staff = True
+        hybrid.save(update_fields=['role', 'is_staff'])
+
+        approve_url = reverse('operators_api:profile_approve', args=[hybrid.operator_profile.id])
+        reject_url = reverse('operators_api:profile_reject', args=[hybrid.operator_profile.id])
+        self.client_api.force_authenticate(user=hybrid)
+
+        approve_resp = self.client_api.post(approve_url)
+        reject_resp = self.client_api.post(reject_url, data={'reason': 'Test'}, format='json')
+        self.assertEqual(approve_resp.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(reject_resp.status_code, status.HTTP_400_BAD_REQUEST)
+
     def test_pending_operator_blocked_until_admin_approval(self):
         self._register_operator('pending.op@example.com', 'LIC-PEND-1', 'Pending Fleet')
         self._register_operator('reject.op@example.com', 'LIC-REJ-2', 'Rejected Fleet')

@@ -496,6 +496,31 @@ class AuthRESTAPITests(TestCase):
             is_staff=True,
         )
 
+    def test_versioned_registration_and_token_endpoints(self):
+        register_resp = self.api_client.post(
+            '/api/v1/accounts/register/',
+            data={
+                'name': 'Versioned API Passenger',
+                'email': 'versioned@example.com',
+                'password': 'StrongApiPass!2026',
+                'confirm_password': 'StrongApiPass!2026',
+            },
+            format='json',
+        )
+        self.assertEqual(register_resp.status_code, status.HTTP_201_CREATED)
+
+        login_resp = self.api_client.post(
+            '/api/v1/accounts/token/',
+            data={
+                'email': 'versioned@example.com',
+                'password': 'StrongApiPass!2026',
+            },
+            format='json',
+        )
+        self.assertEqual(login_resp.status_code, status.HTTP_200_OK)
+        self.assertTrue(login_resp.data['data']['access'])
+        self.assertTrue(login_resp.data['data']['refresh'])
+
     def test_register_api_success_and_validation(self):
         resp = self.api_client.post(
             reverse('accounts_api:register'),

@@ -15,9 +15,11 @@ urlpatterns = [
     path('admin/', admin.site.urls),
     path('', include('apps.accounts.urls')),
     path('api/health/', HealthCheckAPIView.as_view(), name='api_health'),
-    path('api/accounts/', include('apps.accounts.api_urls')),
-    path('api/operators/', include('apps.operators.api_urls')),
-    path('api/demo/', include('apps.demo.api_urls')),
+    path('api/accounts/', include('apps.accounts.api_urls', namespace='accounts_api')),
+    path('api/operators/', include('apps.operators.api_urls', namespace='operators_api')),
+    path('api/demo/', include('apps.demo.api_urls', namespace='demo_api')),
+    path('api/v1/health/', HealthCheckAPIView.as_view(), name='api_v1_health'),
+    path('api/v1/', include('config.api_urls')),
 
     # Modular app routes
     path('passengers/', include('apps.passengers.urls')),

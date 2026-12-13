@@ -23,8 +23,18 @@ class HealthAndCORSTests(TestCase):
         self.assertEqual(resp.status_code, status.HTTP_200_OK)
         self.assertTrue(resp.data['success'])
         self.assertEqual(resp.data['data']['status'], 'ok')
+        self.assertEqual(resp.data['data']['application_name'], 'BusTripAlert')
+        self.assertEqual(resp.data['data']['api_version'], 'v1')
         self.assertEqual(resp.data['data']['database'], 'connected')
         self.assertEqual(resp.headers.get('Access-Control-Allow-Origin'), 'http://localhost:5173')
+
+    def test_versioned_health_endpoint_is_available(self):
+        resp = self.api_client.get(
+            reverse('api_v1_health'),
+            HTTP_ORIGIN='http://localhost:5173',
+        )
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.assertTrue(resp.data['success'])
 
 
 class JWTAuthAndRefreshTests(TestCase):

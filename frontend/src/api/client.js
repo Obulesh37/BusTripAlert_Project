@@ -46,6 +46,11 @@ const apiClient = axios.create({
 });
 
 const AUTH_SKIP_REFRESH_PATHS = [
+  '/api/v1/accounts/login/',
+  '/api/v1/accounts/token/',
+  '/api/v1/accounts/token/refresh/',
+  '/api/v1/accounts/demo/login/',
+  '/api/v1/demo/login/',
   '/api/accounts/login/',
   '/api/accounts/token/',
   '/api/accounts/token/refresh/',
@@ -116,7 +121,7 @@ apiClient.interceptors.response.use(
 
     try {
       const refreshResp = await axios.post(
-        `${API_BASE_URL}/api/accounts/token/refresh/`,
+        `${API_BASE_URL}/api/v1/accounts/token/refresh/`,
         { refresh: refreshToken },
         { headers: { 'Content-Type': 'application/json' } }
       );
@@ -139,43 +144,43 @@ apiClient.interceptors.response.use(
 );
 
 export const healthApi = {
-  check: () => apiClient.get('/api/health/'),
+  check: () => apiClient.get('/api/v1/health/'),
 };
 
 export const authApi = {
-  login: (payload) => apiClient.post('/api/accounts/token/', payload),
+  login: (payload) => apiClient.post('/api/v1/accounts/token/', payload),
   refreshToken: (refresh) =>
-    apiClient.post('/api/accounts/token/refresh/', { refresh }),
-  logout: (refresh) => apiClient.post('/api/accounts/logout/', { refresh }),
-  registerPassenger: (payload) => apiClient.post('/api/accounts/register/', payload),
-  getProfile: () => apiClient.get('/api/accounts/profile/'),
-  updateProfile: (payload) => apiClient.patch('/api/accounts/profile/update/', payload),
-  changePassword: (payload) => apiClient.post('/api/accounts/change-password/', payload),
-  getAdminUsers: () => apiClient.get('/api/accounts/admin/users/'),
+    apiClient.post('/api/v1/accounts/token/refresh/', { refresh }),
+  logout: (refresh) => apiClient.post('/api/v1/accounts/logout/', { refresh }),
+  registerPassenger: (payload) => apiClient.post('/api/v1/accounts/register/', payload),
+  getProfile: () => apiClient.get('/api/v1/accounts/profile/'),
+  updateProfile: (payload) => apiClient.patch('/api/v1/accounts/profile/update/', payload),
+  changePassword: (payload) => apiClient.post('/api/v1/accounts/change-password/', payload),
+  getAdminUsers: () => apiClient.get('/api/v1/accounts/admin/users/'),
 };
 
 export const operatorApi = {
-  register: (payload) => apiClient.post('/api/operators/register/', payload),
-  getMyProfile: () => apiClient.get('/api/operators/me/'),
-  createMyProfile: (payload) => apiClient.post('/api/operators/me/', payload),
-  updateMyProfile: (payload) => apiClient.patch('/api/operators/me/', payload),
-  checkWorkspace: () => apiClient.get('/api/operators/workspace/'),
+  register: (payload) => apiClient.post('/api/v1/operators/register/', payload),
+  getMyProfile: () => apiClient.get('/api/v1/operators/me/'),
+  createMyProfile: (payload) => apiClient.post('/api/v1/operators/me/', payload),
+  updateMyProfile: (payload) => apiClient.patch('/api/v1/operators/me/', payload),
+  checkWorkspace: () => apiClient.get('/api/v1/operators/workspace/'),
   listProfiles: (approvalStatus = '') =>
-    apiClient.get('/api/operators/profiles/', {
+    apiClient.get('/api/v1/operators/profiles/', {
       params: approvalStatus ? { approval_status: approvalStatus } : {},
     }),
   approve: (profileId) =>
-    apiClient.post(`/api/operators/profiles/${profileId}/approve/`),
+    apiClient.post(`/api/v1/operators/profiles/${profileId}/approve/`),
   reject: (profileId, reason) =>
-    apiClient.post(`/api/operators/profiles/${profileId}/reject/`, { reason }),
+    apiClient.post(`/api/v1/operators/profiles/${profileId}/reject/`, { reason }),
 };
 
 export const demoApi = {
   login: (payload, internalKey) =>
-    apiClient.post('/api/demo/login/', payload, {
+    apiClient.post('/api/v1/demo/login/', payload, {
       headers: internalKey ? { 'X-Demo-Internal-Key': internalKey } : {},
     }),
-  getStatus: () => apiClient.get('/api/demo/status/'),
+  getStatus: () => apiClient.get('/api/v1/demo/status/'),
 };
 
 export function extractApiErrorMessage(err, fallback = 'Request failed.') {

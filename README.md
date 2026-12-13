@@ -25,13 +25,14 @@ BusTripAlert is a Django and SQLite web platform under development for passenger
 
 ### Role-Based Access
 
-The project has three roles:
+The project has four implemented roles:
 
 | Role | Access |
 |---|---|
 | **Passenger** | Passenger dashboard, profile, and password management |
 | **Operator** | Operator dashboard, profile, and password management |
 | **Admin** | Admin dashboard, user management, operator management, account creation, and Django Admin |
+| **Demo** | Protected internal demo login and demo status workspace |
 
 Public registration always creates a passenger account. Operator and admin accounts must be created through authorized administrative workflows.
 
@@ -62,7 +63,24 @@ The project includes Django REST Framework endpoints for:
 - Password change
 - Admin-only user directory retrieval
 
-All account API routes are mounted under `/api/accounts/`.
+The versioned API is mounted under `/api/v1/`. Existing unversioned API routes remain available for compatibility.
+
+### Authentication Endpoints
+
+| Endpoint | Purpose |
+|---|---|
+| `POST /api/v1/accounts/register/` | Public passenger registration |
+| `POST /api/v1/accounts/register/operator/` | Public operator registration (pending approval) |
+| `POST /api/v1/accounts/login/` | Session login and JWT issuance |
+| `POST /api/v1/accounts/token/` | JWT issuance |
+| `POST /api/v1/accounts/token/refresh/` | JWT refresh with rotation |
+| `POST /api/v1/accounts/logout/` | Logout and refresh-token blacklist |
+| `GET /api/v1/accounts/profile/` | Authenticated profile |
+| `PATCH /api/v1/accounts/profile/update/` | Profile update |
+| `POST /api/v1/accounts/change-password/` | Password change |
+| `POST /api/v1/demo/login/` | Protected internal demo login |
+
+Additional operator profile and approval endpoints are mounted under `/api/v1/operators/`.
 
 ### Future Module Boundaries
 
@@ -91,7 +109,7 @@ Bus search, booking, GPS, payment, notification, and support behavior is not yet
 | Backend | Python, Django |
 | REST API | Django REST Framework |
 | Database | SQLite |
-| Frontend | HTML, CSS, JavaScript, Bootstrap 5 |
+| Frontend | React, Vite, Axios, React Router |
 | Icons | Bootstrap Icons |
 | Authentication | Django sessions and custom email user model |
 | Configuration | Python DotEnv |
@@ -147,7 +165,7 @@ The main implemented table is `accounts_user`, which stores:
 - Date joined
 - Last login
 
-Database credentials and connection details are read from environment variables.
+The SQLite database is stored at `backend/db.sqlite3`. Database credentials are not required.
 
 ---
 
@@ -248,7 +266,10 @@ npm run dev
 | `/dashboard/admin/operators/` | Operator directory |
 | `/dashboard/admin/users/create/` | Create user or operator accounts |
 | `/admin/` | Django administration |
-| `/api/accounts/` | Accounts REST API |
+| `/api/v1/health/` | Versioned backend health and SQLite connectivity check |
+| `/api/v1/accounts/` | Versioned accounts REST API |
+| `/api/v1/operators/` | Versioned operator profile and approval REST API |
+| `/api/v1/demo/` | Protected internal demo REST API |
 
 ---
 

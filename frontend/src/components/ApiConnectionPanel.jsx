@@ -44,7 +44,7 @@ export default function ApiConnectionPanel() {
         <div>
           <h2 className="h5 fw-bold mb-1">Backend API &amp; CORS Connection Test</h2>
           <p className="small text-muted mb-0">
-            Live round-trip check to <code>{API_BASE_URL}/api/health/</code>
+            Live round-trip check to <code>{API_BASE_URL}/api/v1/health/</code>
           </p>
         </div>
         <button

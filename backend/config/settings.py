@@ -33,7 +33,7 @@ def _get_list_env(name: str, default: str = '') -> list[str]:
 
 
 # Core Security Settings
-SECRET_KEY = os.environ.get('SECRET_KEY')
+SECRET_KEY = os.getenv("SECRET_KEY")
 if not SECRET_KEY:
     raise ImproperlyConfigured('SECRET_KEY environment variable must be set in .env or environment.')
 

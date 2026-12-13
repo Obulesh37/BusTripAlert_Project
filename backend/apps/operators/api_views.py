@@ -175,6 +175,11 @@ class OperatorApproveAPIView(APIView):
 
     def post(self, request, pk: int):
         profile = get_object_or_404(OperatorProfile.objects.select_related('user'), pk=pk)
+        if profile.user_id == request.user.id:
+            return api_error(
+                message='Administrators cannot approve their own operator account.',
+                status_code=status.HTTP_400_BAD_REQUEST,
+            )
         profile.approval_status = OperatorProfile.ApprovalStatus.APPROVED
         profile.rejection_reason = ''
         profile.reviewed_by = request.user
@@ -201,6 +206,11 @@ class OperatorRejectAPIView(APIView):
 
     def post(self, request, pk: int):
         profile = get_object_or_404(OperatorProfile.objects.select_related('user'), pk=pk)
+        if profile.user_id == request.user.id:
+            return api_error(
+                message='Administrators cannot reject their own operator account.',
+                status_code=status.HTTP_400_BAD_REQUEST,
+            )
         serializer = OperatorRejectionSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 

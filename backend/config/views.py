@@ -10,7 +10,7 @@ from rest_framework.views import APIView
 
 
 class HealthCheckAPIView(APIView):
-    """GET /api/health/ — Public backend & database readiness check."""
+    """Public backend and database readiness check."""
 
     permission_classes = [AllowAny]
     authentication_classes = []
@@ -31,6 +31,9 @@ class HealthCheckAPIView(APIView):
         payload = {
             'status': 'ok' if db_connected else 'degraded',
             'service': 'BusTripAlert',
+            'application_name': 'BusTripAlert',
+            'api_version': 'v1',
+            'api_status': 'ok' if db_connected else 'unavailable',
             'database': 'connected' if db_connected else 'disconnected',
             'cors_enabled': True,
             'timestamp': timezone.now().isoformat(),
