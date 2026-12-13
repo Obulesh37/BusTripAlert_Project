@@ -21,6 +21,7 @@ class User(AbstractBaseUser, PermissionsMixin):
         PASSENGER = 'PASSENGER', 'Passenger'
         OPERATOR = 'OPERATOR', 'Operator'
         ADMIN = 'ADMIN', 'Admin'
+        DEMO = 'DEMO', 'Demo'
 
     id = models.BigAutoField(primary_key=True)
     name = models.CharField(
@@ -131,10 +132,17 @@ class User(AbstractBaseUser, PermissionsMixin):
         """Return True when the user has ADMIN role or superuser privileges."""
         return self.role == self.Role.ADMIN or self.is_superuser
 
+    @property
+    def is_demo_role(self) -> bool:
+        """Return True when the user has the internal DEMO role."""
+        return self.role == self.Role.DEMO
+
     def get_dashboard_url_name(self) -> str:
         """Return the named URL route for this user's role dashboard."""
         if self.is_admin_role:
             return 'accounts:admin_dashboard'
         if self.is_operator:
             return 'accounts:operator_dashboard'
+        if self.is_demo_role:
+            return 'demo:dashboard'
         return 'accounts:passenger_dashboard'

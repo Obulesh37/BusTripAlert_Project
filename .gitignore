@@ -1,7 +1,13 @@
 # Environment & Secrets
 .env
 .env.*
+frontend/.env
 !.env.example
+!frontend/.env.example
+
+# Node / React / Vite
+node_modules/
+frontend/dist/
 
 # Python
 __pycache__/

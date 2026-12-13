@@ -1,11 +1,17 @@
-"""Django REST Framework authentication and user management API views."""
+"""Django REST Framework authentication, JWT token, demo login, and user management API views."""
 
+import hmac
+
+from django.conf import settings
 from django.contrib.auth import login, logout, update_session_auth_hash
 from django.urls import reverse
 from rest_framework import status
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView, exception_handler
+from rest_framework_simplejwt.exceptions import InvalidToken, TokenError
+from rest_framework_simplejwt.serializers import TokenRefreshSerializer
+from rest_framework_simplejwt.tokens import RefreshToken
 
 from apps.accounts.models import User
 from apps.accounts.permissions import IsAdminRole
@@ -19,7 +25,9 @@ from apps.accounts.serializers import (
     LoginSerializer,
     PassengerRegisterSerializer,
     ProfileUpdateSerializer,
+    ProtectedDemoLoginSerializer,
     UserPublicSerializer,
+    issue_jwt_tokens_for_user,
 )
 
 
@@ -61,6 +69,48 @@ def custom_api_exception_handler(exc, context):
     return response
 
 
+def _build_auth_payload(user: User) -> dict:
+    """Build unified user, JWT token pair, and dashboard route response data."""
+    tokens = issue_jwt_tokens_for_user(user)
+    return {
+        'user': UserPublicSerializer(user).data,
+        'dashboard_url': reverse(user.get_dashboard_url_name()),
+        'access': tokens['access'],
+        'refresh': tokens['refresh'],
+        'tokens': tokens,
+    }
+
+
+def _authenticate_email_login(request, serializer_cls=LoginSerializer):
+    """Shared rate-limited credential validation for login and JWT token views."""
+    raw_email = (request.data.get('email') or '').strip().lower()
+    is_limited, retry_seconds = is_login_rate_limited(request, raw_email)
+    if is_limited:
+        return None, api_error(
+            message='Too many failed login attempts. Please try again later.',
+            errors={'retry_after_seconds': retry_seconds},
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+        )
+
+    serializer = serializer_cls(data=request.data, context={'request': request})
+    if not serializer.is_valid():
+        record_failed_login(request, raw_email)
+        error_codes = serializer.errors.get('non_field_errors', [])
+        is_forbidden = any(
+            getattr(err, 'code', '') in ('inactive', 'role_denied') for err in error_codes
+        )
+        http_status = status.HTTP_403_FORBIDDEN if is_forbidden else status.HTTP_401_UNAUTHORIZED
+        return None, api_error(
+            message='Authentication failed.',
+            errors=serializer.errors,
+            status_code=http_status,
+        )
+
+    user = serializer.validated_data['user']
+    clear_failed_logins(request, user.email)
+    return user, None
+
+
 class RegisterAPIView(APIView):
     """POST /api/accounts/register/ — Register a new PASSENGER account."""
 
@@ -84,56 +134,146 @@ class RegisterAPIView(APIView):
 
 
 class LoginAPIView(APIView):
-    """POST /api/accounts/login/ — Authenticate by email/password using Django session."""
+    """POST /api/accounts/login/ — Authenticate by email/password, set session, and issue JWT."""
 
     permission_classes = [AllowAny]
 
     def post(self, request):
-        raw_email = (request.data.get('email') or '').strip().lower()
-        is_limited, retry_seconds = is_login_rate_limited(request, raw_email)
-        if is_limited:
-            return api_error(
-                message='Too many failed login attempts. Please try again later.',
-                errors={'retry_after_seconds': retry_seconds},
-                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            )
+        user, error_response = _authenticate_email_login(request, LoginSerializer)
+        if error_response is not None:
+            return error_response
 
-        serializer = LoginSerializer(data=request.data, context={'request': request})
-        if not serializer.is_valid():
-            record_failed_login(request, raw_email)
-            # Surface inactive account distinctly when password matched an inactive user
-            error_codes = serializer.errors.get('non_field_errors', [])
-            is_inactive = any(getattr(err, 'code', '') == 'inactive' for err in error_codes)
-            http_status = status.HTTP_403_FORBIDDEN if is_inactive else status.HTTP_401_UNAUTHORIZED
-            return api_error(
-                message='Authentication failed.',
-                errors=serializer.errors,
-                status_code=http_status,
-            )
-
-        user = serializer.validated_data['user']
-        clear_failed_logins(request, user.email)
         login(request, user)
-
         return api_success(
             message='Login successful.',
+            data=_build_auth_payload(user),
+            status_code=status.HTTP_200_OK,
+        )
+
+
+class JWTTokenObtainAPIView(APIView):
+    """POST /api/accounts/token/ — Issue JWT access and refresh tokens without mutating sessions."""
+
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        user, error_response = _authenticate_email_login(request, LoginSerializer)
+        if error_response is not None:
+            return error_response
+
+        return api_success(
+            message='JWT token issued successfully.',
+            data=_build_auth_payload(user),
+            status_code=status.HTTP_200_OK,
+        )
+
+
+class JWTTokenRefreshAPIView(APIView):
+    """POST /api/accounts/token/refresh/ — Rotate refresh token and return new JWT access token."""
+
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        refresh_raw = request.data.get('refresh')
+        if not refresh_raw:
+            return api_error(
+                message='Refresh token is required.',
+                errors={'refresh': ['This field is required.']},
+                status_code=status.HTTP_400_BAD_REQUEST,
+            )
+
+        try:
+            token_obj = RefreshToken(refresh_raw)
+            user_id = token_obj.get('user_id')
+            user = User.objects.filter(pk=user_id, is_active=True).first()
+            if user is None:
+                return api_error(
+                    message='Token belongs to an inactive or missing account.',
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                )
+
+            serializer = TokenRefreshSerializer(data={'refresh': refresh_raw})
+            serializer.is_valid(raise_exception=True)
+        except (TokenError, InvalidToken) as exc:
+            return api_error(
+                message='Refresh token is invalid or expired.',
+                errors={'detail': str(exc)},
+                status_code=status.HTTP_401_UNAUTHORIZED,
+            )
+
+        validated = serializer.validated_data
+        return api_success(
+            message='Token refreshed successfully.',
             data={
-                'user': UserPublicSerializer(user).data,
-                'dashboard_url': reverse(user.get_dashboard_url_name()),
+                'access': validated['access'],
+                'refresh': validated.get('refresh', refresh_raw),
             },
             status_code=status.HTTP_200_OK,
         )
 
 
+class ProtectedDemoLoginAPIView(APIView):
+    """POST /api/accounts/demo/login/ — Protected internal demo login issuing JWT tokens."""
+
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        if not getattr(settings, 'DEMO_LOGIN_ENABLED', False):
+            return api_error(
+                message='Internal demo login is disabled in this environment.',
+                status_code=status.HTTP_403_FORBIDDEN,
+            )
+
+        is_admin_caller = bool(
+            request.user
+            and request.user.is_authenticated
+            and request.user.is_active
+            and request.user.is_admin_role
+        )
+        if not is_admin_caller:
+            configured_key = (getattr(settings, 'INTERNAL_DEMO_LOGIN_KEY', '') or '').strip()
+            provided_key = (
+                request.headers.get('X-Demo-Internal-Key')
+                or request.data.get('internal_key')
+                or ''
+            ).strip()
+            if not configured_key or not provided_key or not hmac.compare_digest(
+                provided_key, configured_key
+            ):
+                return api_error(
+                    message='Valid internal demo access key is required.',
+                    status_code=status.HTTP_403_FORBIDDEN,
+                )
+
+        user, error_response = _authenticate_email_login(request, ProtectedDemoLoginSerializer)
+        if error_response is not None:
+            return error_response
+
+        payload = _build_auth_payload(user)
+        payload['internal_demo'] = True
+        payload['dashboard_url'] = reverse('demo:dashboard')
+        return api_success(
+            message='Protected internal demo login successful.',
+            data=payload,
+            status_code=status.HTTP_200_OK,
+        )
+
+
 class LogoutAPIView(APIView):
-    """POST /api/accounts/logout/ — Clear the authenticated Django session."""
+    """POST /api/accounts/logout/ — Clear session and blacklist supplied JWT refresh token."""
 
     permission_classes = [IsAuthenticated]
 
     def post(self, request):
+        refresh_token = request.data.get('refresh') if isinstance(request.data, dict) else None
+        if refresh_token:
+            try:
+                RefreshToken(refresh_token).blacklist()
+            except TokenError:
+                pass
         logout(request)
         return api_success(
-            message='Logout successful. Session has been cleared.',
+            message='Logout successful. Session and token state cleared.',
             status_code=status.HTTP_200_OK,
         )
 
@@ -213,7 +353,7 @@ class AdminUserDirectoryAPIView(APIView):
     permission_classes = [IsAuthenticated, IsAdminRole]
 
     def get(self, request):
-        users = User.objects.all().order_by('-date_joined')[:100]
+        users = User.objects.select_related('operator_profile').all().order_by('-date_joined')[:100]
         return api_success(
             message='User directory retrieved successfully.',
             data={'users': UserPublicSerializer(users, many=True).data},

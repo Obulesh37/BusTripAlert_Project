@@ -15,6 +15,11 @@
             <span class="small text-muted text-truncate">{{ request.user.email }}</span>
         </div>
 
+        <a href="{% url 'accounts:operator_dashboard' %}" class="bta-sidebar-link active">
+            <span><i class="bi bi-speedometer2 me-2"></i>Overview</span>
+        </a>
+        <a href="{% url 'accounts:profile' %}" class="bta-sidebar-link">
+            <span><i class="bi bi-person-circle me-2"></i>Profile</span>
         </a>
 
         <div class="small text-uppercase text-muted fw-bold mt-4 mb-2 px-2">Upcoming Modules</div>
@@ -49,7 +54,21 @@
                     <p class="mb-0 text-white-50">Manage your operator account and prepare for fleet, route, and boarding operations.</p>
                 </div>
                 <div>
-                    {% if request.user.is_active %}
+                    {% if request.user.operator_profile %}
+                        {% if request.user.operator_profile.is_approved %}
+                            <span class="badge rounded-pill px-3 py-2 bg-success text-white">
+                                <i class="bi bi-check-circle-fill me-1"></i>Approved Operator
+                            </span>
+                        {% elif request.user.operator_profile.is_pending %}
+                            <span class="badge rounded-pill px-3 py-2 bg-warning text-dark">
+                                <i class="bi bi-hourglass-split me-1"></i>Pending Approval
+                            </span>
+                        {% else %}
+                            <span class="badge rounded-pill px-3 py-2 bg-danger text-white">
+                                <i class="bi bi-x-circle-fill me-1"></i>{{ request.user.operator_profile.get_approval_status_display }}
+                            </span>
+                        {% endif %}
+                    {% elif request.user.is_active %}
                         <span class="badge rounded-pill px-3 py-2 bg-success text-white">
                             <i class="bi bi-check-circle-fill me-1"></i>Operator Active
                         </span>

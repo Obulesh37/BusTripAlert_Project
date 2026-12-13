@@ -1,4 +1,13 @@
-"""Demonstration and simulation utilities for testing future features (future module).
+"""Protected internal demo views for BusTripAlert."""
 
-Views will be implemented by the module owner.
-"""
+from django.shortcuts import render
+from django.views.decorators.cache import never_cache
+
+from apps.accounts.permissions import demo_required
+
+
+@never_cache
+@demo_required
+def demo_dashboard_view(request):
+    """Protected internal Demo workspace view for DEMO and ADMIN users."""
+    return render(request, 'dashboards/demo_dashboard.html')

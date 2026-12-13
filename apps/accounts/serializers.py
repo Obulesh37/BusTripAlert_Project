@@ -4,14 +4,29 @@ from django.contrib.auth import authenticate
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
+from rest_framework_simplejwt.tokens import RefreshToken
 
 from apps.accounts.models import User, phone_number_validator
+
+
+def issue_jwt_tokens_for_user(user: User) -> dict[str, str]:
+    """Generate signed JWT access and refresh tokens containing role claims."""
+    refresh = RefreshToken.for_user(user)
+    refresh['email'] = user.email
+    refresh['role'] = user.role
+    refresh['name'] = user.name
+    refresh['is_demo'] = user.role == User.Role.DEMO
+    return {
+        'access': str(refresh.access_token),
+        'refresh': str(refresh),
+    }
 
 
 class UserPublicSerializer(serializers.ModelSerializer):
     """Safe read-only user representation excluding password hashes and internal flags."""
 
     role_display = serializers.CharField(source='get_role_display', read_only=True)
+    operator_profile = serializers.SerializerMethodField()
 
     class Meta:
         model = User
@@ -22,11 +37,27 @@ class UserPublicSerializer(serializers.ModelSerializer):
             'phone_number',
             'role',
             'role_display',
+            'operator_profile',
             'is_active',
             'date_joined',
             'last_login',
         )
         read_only_fields = fields
+
+    def get_operator_profile(self, obj):
+        profile = getattr(obj, 'operator_profile', None)
+        if profile is None:
+            return None
+        return {
+            'id': profile.id,
+            'company_name': profile.company_name,
+            'license_number': profile.license_number,
+            'contact_phone': profile.contact_phone,
+            'headquarters_address': profile.headquarters_address,
+            'approval_status': profile.approval_status,
+            'rejection_reason': profile.rejection_reason,
+            'reviewed_at': profile.reviewed_at.isoformat() if profile.reviewed_at else None,
+        }
 
 
 class PassengerRegisterSerializer(serializers.Serializer):
@@ -213,4 +244,44 @@ class ChangePasswordSerializer(serializers.Serializer):
         except DjangoValidationError as exc:
             raise serializers.ValidationError({'new_password': list(exc.messages)}) from exc
 
+        return attrs
+
+
+class ProtectedDemoLoginSerializer(serializers.Serializer):
+    """Validate internal demo account credentials restricted to DEMO or ADMIN roles."""
+
+    email = serializers.EmailField(max_length=254)
+    password = serializers.CharField(write_only=True, trim_whitespace=False)
+
+    def validate(self, attrs):
+        request = self.context.get('request')
+        email = User.objects.normalize_email(attrs['email']).strip().lower()
+        password = attrs['password']
+        attrs['email'] = email
+
+        matched_user = User.objects.filter(email__iexact=email).first()
+        if matched_user is None or not matched_user.check_password(password):
+            raise serializers.ValidationError(
+                {'non_field_errors': ['Invalid internal demo email or password.']}
+            )
+
+        if not matched_user.is_active:
+            raise serializers.ValidationError(
+                {'non_field_errors': ['This account is inactive.']},
+                code='inactive',
+            )
+
+        if matched_user.role not in (User.Role.DEMO, User.Role.ADMIN) and not matched_user.is_superuser:
+            raise serializers.ValidationError(
+                {'non_field_errors': ['Account does not hold internal DEMO or ADMIN privileges.']},
+                code='role_denied',
+            )
+
+        user = authenticate(request=request, username=matched_user.email, password=password)
+        if user is None:
+            raise serializers.ValidationError(
+                {'non_field_errors': ['Authentication failed with provided credentials.']}
+            )
+
+        attrs['user'] = user
         return attrs

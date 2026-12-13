@@ -9,12 +9,17 @@ from django.conf.urls.static import static
 from django.contrib import admin
 from django.urls import include, path
 
+from config.views import HealthCheckAPIView
+
 urlpatterns = [
     path('admin/', admin.site.urls),
     path('', include('apps.accounts.urls')),
+    path('api/health/', HealthCheckAPIView.as_view(), name='api_health'),
     path('api/accounts/', include('apps.accounts.api_urls')),
+    path('api/operators/', include('apps.operators.api_urls')),
+    path('api/demo/', include('apps.demo.api_urls')),
 
-    # Future modular app URL boundaries (currently empty placeholder routers)
+    # Modular app routes
     path('passengers/', include('apps.passengers.urls')),
     path('operators/', include('apps.operators.urls')),
     path('buses/', include('apps.buses.urls')),

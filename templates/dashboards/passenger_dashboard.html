@@ -15,6 +15,11 @@
             <span class="small text-muted text-truncate">{{ request.user.email }}</span>
         </div>
 
+        <a href="{% url 'accounts:passenger_dashboard' %}" class="bta-sidebar-link active">
+            <span><i class="bi bi-speedometer2 me-2"></i>Overview</span>
+        </a>
+        <a href="{% url 'accounts:profile' %}" class="bta-sidebar-link">
+            <span><i class="bi bi-person-circle me-2"></i>Profile</span>
         </a>
 
         <div class="small text-uppercase text-muted fw-bold mt-4 mb-2 px-2">Upcoming Modules</div>

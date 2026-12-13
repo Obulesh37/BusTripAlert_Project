@@ -65,6 +65,11 @@ def admin_required(view_func):
     return role_required(User.Role.ADMIN)(view_func)
 
 
+def demo_required(view_func):
+    """Restrict a Django view to authenticated DEMO or ADMIN users."""
+    return role_required(User.Role.DEMO, User.Role.ADMIN)(view_func)
+
+
 class HasRequiredRole(BasePermission):
     """DRF permission checking `view.allowed_roles` or subclass `allowed_roles`."""
 
@@ -97,6 +102,20 @@ class IsAdminRole(HasRequiredRole):
 
     allowed_roles = (User.Role.ADMIN,)
     message = 'Administrator privileges are required for this endpoint.'
+
+
+class IsDemoUser(HasRequiredRole):
+    """DRF permission granting access strictly to internal DEMO accounts."""
+
+    allowed_roles = (User.Role.DEMO,)
+    message = 'Internal demo role is required for this endpoint.'
+
+
+class IsDemoOrAdmin(HasRequiredRole):
+    """DRF permission granting access to internal DEMO or ADMIN accounts."""
+
+    allowed_roles = (User.Role.DEMO, User.Role.ADMIN)
+    message = 'Internal demo or administrator privileges are required for this endpoint.'
 
 
 class IsOwnerOrAdmin(BasePermission):
