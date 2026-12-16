@@ -4,7 +4,7 @@ from django.apps import AppConfig
 
 
 class BusesConfig(AppConfig):
-    """Bus inventory, vehicle specifications, and seat layouts (future module)."""
+    """Bus inventory, vehicle specifications, and seat layouts."""
 
     default_auto_field = 'django.db.models.BigAutoField'
     name = 'apps.buses'

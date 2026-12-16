@@ -183,6 +183,101 @@ export const demoApi = {
   getStatus: () => apiClient.get('/api/v1/demo/status/'),
 };
 
+export const notificationApi = {
+  listAlerts: () => apiClient.get('/api/v1/notifications/alerts/'),
+};
+
+export const fleetApi = {
+  list: () => apiClient.get('/api/v1/buses/'),
+  create: (payload) => apiClient.post('/api/v1/buses/', payload),
+  update: (id, payload) => apiClient.patch(`/api/v1/buses/${id}/`, payload),
+  remove: (id) => apiClient.delete(`/api/v1/buses/${id}/`),
+};
+
+export const routeApi = {
+  list: () => apiClient.get('/api/v1/routes/'),
+  detail: (id) => apiClient.get(`/api/v1/routes/${id}/`),
+  search: (q) => apiClient.get('/api/v1/routes/search/', { params: { q } }),
+  stops: (id) => apiClient.get(`/api/v1/routes/${id}/stops/`),
+  map: (id) => apiClient.get(`/api/v1/routes/${id}/map/`),
+  eligibility: (id) => apiClient.get(`/api/v1/routes/${id}/eligibility/`),
+  approve: (id) => apiClient.post(`/api/v1/routes/${id}/approve/`),
+  reject: (id, rejection_reason) =>
+    apiClient.post(`/api/v1/routes/${id}/reject/`, { rejection_reason }),
+  submit: (id) => apiClient.post(`/api/v1/routes/${id}/submit/`),
+  verify: (id, payload) => apiClient.post(`/api/v1/routes/${id}/verify/`, payload),
+  verifyStop: (routeId, stopId, payload) =>
+    apiClient.post(`/api/v1/routes/${routeId}/stops/${stopId}/verify/`, payload),
+  create: (payload) => apiClient.post('/api/v1/routes/', payload),
+  update: (id, payload) => apiClient.patch(`/api/v1/routes/${id}/`, payload),
+  remove: (id) => apiClient.delete(`/api/v1/routes/${id}/`),
+  listStops: (routeId) => apiClient.get(`/api/v1/routes/${routeId}/stops/`),
+  createStop: (routeId, payload) => apiClient.post(`/api/v1/routes/${routeId}/stops/`, payload),
+  removeStop: (routeId, stopId) =>
+    apiClient.delete(`/api/v1/routes/${routeId}/stops/${stopId}/`),
+  reorderStops: (routeId, stopIds) =>
+    apiClient.post(`/api/v1/routes/${routeId}/stops/reorder/`, { stop_ids: stopIds }),
+  listSchedules: () => apiClient.get('/api/v1/routes/schedules/'),
+  createSchedule: (payload) => apiClient.post('/api/v1/routes/schedules/', payload),
+  updateSchedule: (id, payload) => apiClient.patch(`/api/v1/routes/schedules/${id}/`, payload),
+  removeSchedule: (id) => apiClient.delete(`/api/v1/routes/schedules/${id}/`),
+};
+
+export const geographyApi = {
+  demo: () => apiClient.get('/api/v1/geography/demo/'),
+  adminList: () => apiClient.get('/api/v1/geography/admin/'),
+  states: (search = '', country = '') =>
+    apiClient.get('/api/v1/geography/states/', {
+      params: { ...(search ? { search } : {}), ...(country ? { country } : {}) },
+    }),
+  districts: (search = '', state = '') =>
+    apiClient.get('/api/v1/geography/districts/', {
+      params: { ...(search ? { search } : {}), ...(state ? { state } : {}) },
+    }),
+  cities: (search = '', district = '') =>
+    apiClient.get('/api/v1/geography/cities/', {
+      params: { ...(search ? { search } : {}), ...(district ? { district } : {}) },
+    }),
+  locations: (search = '', city = '') =>
+    apiClient.get('/api/v1/geography/locations/', {
+      params: { ...(search ? { search } : {}), ...(city ? { city } : {}) },
+    }),
+  stops: (search = '', city = '') =>
+    apiClient.get('/api/v1/geography/stops/', {
+      params: { ...(search ? { search } : {}), ...(city ? { city } : {}) },
+    }),
+  search: (q) =>
+    apiClient.get('/api/v1/geography/search/', { params: { q } }),
+  pickupPoints: (search = '') =>
+    apiClient.get('/api/v1/geography/pickup-points/', {
+      params: search ? { search } : {},
+    }),
+  adminCreate: (modelName, payload) =>
+    apiClient.post(`/api/v1/geography/admin/${modelName}/`, payload),
+  adminUpdate: (modelName, id, payload) =>
+    apiClient.patch(`/api/v1/geography/admin/${modelName}/${id}/`, payload),
+  adminVerify: (modelName, id, payload) =>
+    apiClient.post(`/api/v1/geography/admin/${modelName}/${id}/verify/`, payload),
+  adminReject: (modelName, id, payload) =>
+    apiClient.post(`/api/v1/geography/admin/${modelName}/${id}/reject/`, payload),
+  countries: (search = '') =>
+    apiClient.get('/api/v1/geography/countries/', { params: search ? { search } : {} }),
+  towns: (district = '', search = '') =>
+    apiClient.get('/api/v1/geography/towns/', {
+      params: { ...(district ? { district } : {}), ...(search ? { search } : {}) },
+    }),
+  villages: (district = '', search = '') =>
+    apiClient.get('/api/v1/geography/villages/', {
+      params: { ...(district ? { district } : {}), ...(search ? { search } : {}) },
+    }),
+};
+
+export const bookingApi = {
+  listJourneyRequests: () => apiClient.get('/api/v1/bookings/journey-requests/'),
+  createJourneyRequest: (payload) =>
+    apiClient.post('/api/v1/bookings/journey-requests/', payload),
+};
+
 export function extractApiErrorMessage(err, fallback = 'Request failed.') {
   const data = err?.response?.data;
   if (!data) return err?.message || fallback;

@@ -4,7 +4,7 @@ from django.apps import AppConfig
 
 
 class RoutesConfig(AppConfig):
-    """Routes, stops, boarding points, and trip schedules (future module)."""
+    """Routes, stops, boarding points, and trip schedules."""
 
     default_auto_field = 'django.db.models.BigAutoField'
     name = 'apps.routes'

@@ -35,9 +35,25 @@ export default function Navbar() {
               >
                 Dashboard
               </Link>
+              {(user.role === 'OPERATOR' || user.role === 'ADMIN') && (
+                <Link className="btn btn-sm btn-outline-light" to="/fleet-routes">
+                  Fleet & Routes
+                </Link>
+              )}
               <Link className="btn btn-sm btn-outline-light" to="/profile">
                 Profile
               </Link>
+              <Link className="btn btn-sm btn-outline-light" to="/geography">
+                Geography
+              </Link>
+              <Link className="btn btn-sm btn-outline-light" to="/routes">
+                Routes
+              </Link>
+              {user.role === 'ADMIN' && (
+                <Link className="btn btn-sm btn-outline-light" to="/admin/geography">
+                  Manage Geography
+                </Link>
+              )}
               <span className="badge text-bg-light px-2 py-2">
                 {user.name || user.email} ({user.role})
               </span>
@@ -51,6 +67,12 @@ export default function Navbar() {
             </>
           ) : (
             <>
+              <Link className="btn btn-sm btn-outline-light" to="/geography">
+                Geography
+              </Link>
+              <Link className="btn btn-sm btn-outline-light" to="/routes">
+                Routes
+              </Link>
               <Link className="btn btn-sm btn-outline-light" to="/login">
                 Login
               </Link>

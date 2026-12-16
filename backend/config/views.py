@@ -31,14 +31,10 @@ class HealthCheckAPIView(APIView):
         payload = {
             'status': 'ok' if db_connected else 'degraded',
             'service': 'BusTripAlert',
-<<<<<<< HEAD
             'application_name': 'BusTripAlert',
             'api_version': 'v1',
             'api_status': 'ok' if db_connected else 'unavailable',
-=======
-            'api_version': 'v1',
             'database_engine': connections['default'].vendor,
->>>>>>> 4d128c013753f069421e9c4e7e621b7796ae9171
             'database': 'connected' if db_connected else 'disconnected',
             'cors_enabled': True,
             'timestamp': timezone.now().isoformat(),

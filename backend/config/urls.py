@@ -19,24 +19,24 @@ urlpatterns = [
     path('api/v1/health/', HealthCheckAPIView.as_view(), name='api_v1_health'),
     path('api/v1/accounts/', include('apps.accounts.api_urls')),
     path('api/v1/operators/', include('apps.operators.api_urls')),
+    path('api/v1/buses/', include('apps.buses.urls', namespace='buses_api_v1')),
+    path('api/v1/routes/', include('apps.routes.urls', namespace='routes_api_v1')),
+    path('api/v1/geography/', include('apps.geography.urls', namespace='geography_api_v1')),
+    path('api/v1/bookings/', include('apps.bookings.urls', namespace='bookings_api_v1')),
     path('api/v1/demo/', include('apps.demo.api_urls')),
+    path(
+        'api/v1/notifications/',
+        include('apps.notifications.urls', namespace='notifications_api_v1'),
+    ),
 
     # Backward-compatible health alias
     path('api/health/', HealthCheckAPIView.as_view(), name='api_health'),
-<<<<<<< HEAD
-    path('api/accounts/', include('apps.accounts.api_urls', namespace='accounts_api')),
-    path('api/operators/', include('apps.operators.api_urls', namespace='operators_api')),
-    path('api/demo/', include('apps.demo.api_urls', namespace='demo_api')),
-    path('api/v1/health/', HealthCheckAPIView.as_view(), name='api_v1_health'),
-    path('api/v1/', include('config.api_urls')),
-=======
->>>>>>> 4d128c013753f069421e9c4e7e621b7796ae9171
 
     # Modular app routes
     path('passengers/', include('apps.passengers.urls')),
     path('operators/', include('apps.operators.urls')),
-    path('buses/', include('apps.buses.urls')),
-    path('routes/', include('apps.routes.urls')),
+    path('buses/', include('apps.buses.urls', namespace='buses_web')),
+    path('routes/', include('apps.routes.urls', namespace='routes_web')),
     path('bookings/', include('apps.bookings.urls')),
     path('tracking/', include('apps.tracking.urls')),
     path('notifications/', include('apps.notifications.urls')),

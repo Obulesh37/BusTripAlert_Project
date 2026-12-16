@@ -82,6 +82,7 @@ LOCAL_APPS = [
     'apps.support',
     'apps.admin_panel',
     'apps.demo',
+    'apps.geography',
 ]
 
 INSTALLED_APPS = DJANGO_APPS + THIRD_PARTY_APPS + LOCAL_APPS
@@ -119,12 +120,43 @@ ASGI_APPLICATION = 'config.asgi.application'
 
 
 # Database (SQLite)
-DATABASES = {
-    'default': {
-        'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': BASE_DIR / 'db.sqlite3',
+database_url = os.getenv('DATABASE_URL', '').strip()
+if database_url.startswith('sqlite:///'):
+    sqlite_path = database_url.removeprefix('sqlite:///')
+    if sqlite_path != ':memory:' and not os.path.isabs(sqlite_path):
+        sqlite_path = str(BASE_DIR / sqlite_path)
+    DATABASES = {
+        'default': {
+            'ENGINE': 'django.db.backends.sqlite3',
+            'NAME': ':memory:' if sqlite_path == ':memory:' else sqlite_path,
+        }
     }
-}
+elif database_url.startswith(('postgres://', 'postgresql://')):
+    from urllib.parse import urlparse
+
+    parsed = urlparse(database_url)
+    DATABASES = {
+        'default': {
+            'ENGINE': 'django.db.backends.postgresql',
+            'NAME': parsed.path.lstrip('/') or 'bustripalert',
+            'USER': parsed.username or '',
+            'PASSWORD': parsed.password or '',
+            'HOST': parsed.hostname or '',
+            'PORT': parsed.port or '',
+        }
+    }
+else:
+    sqlite_database_path = os.getenv('SQLITE_DATABASE_PATH', '').strip()
+    DATABASES = {
+        'default': {
+            'ENGINE': 'django.db.backends.sqlite3',
+            'NAME': (
+                Path(sqlite_database_path)
+                if sqlite_database_path
+                else BASE_DIR / 'db.sqlite3'
+            ),
+        }
+    }
 
 
 # Custom User Authentication Model & Auth Routes

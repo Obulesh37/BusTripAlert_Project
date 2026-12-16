@@ -13,6 +13,10 @@ import PassengerDashboard from './pages/PassengerDashboard';
 import ProfilePage from './pages/ProfilePage';
 import RegisterPage from './pages/RegisterPage';
 import UnauthorizedPage from './pages/UnauthorizedPage';
+import FleetRoutesPage from './pages/FleetRoutesPage';
+import GeographyPage from './pages/GeographyPage';
+import RouteMasterPage from './pages/RouteMasterPage';
+import GeographyAdminPage from './pages/GeographyAdminPage';
 
 export default function App() {
   return (
@@ -29,6 +33,16 @@ export default function App() {
               element={<RegisterPage defaultMode="OPERATOR" />}
             />
             <Route path="/demo-login" element={<DemoLoginPage />} />
+            <Route path="/geography" element={<GeographyPage />} />
+            <Route path="/routes" element={<RouteMasterPage />} />
+            <Route
+              path="/admin/geography"
+              element={
+                <ProtectedRoute allowedRoles={['ADMIN']}>
+                  <GeographyAdminPage />
+                </ProtectedRoute>
+              }
+            />
             <Route path="/unauthorized" element={<UnauthorizedPage />} />
 
             <Route
@@ -68,6 +82,14 @@ export default function App() {
               element={
                 <ProtectedRoute>
                   <ProfilePage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/fleet-routes"
+              element={
+                <ProtectedRoute allowedRoles={['OPERATOR', 'ADMIN']}>
+                  <FleetRoutesPage />
                 </ProtectedRoute>
               }
             />
