@@ -165,12 +165,17 @@ Booking, live vehicle tracking, payment, notification, and support behavior is n
 | Backend | Python, Django |
 | REST API | Django REST Framework |
 | Database | SQLite |
-| Frontend | React, Vite, Axios, React Router |
+| Frontend | React, Vite, Axios, React Router 7 |
 | Icons | Bootstrap Icons |
 | Authentication | Django sessions and custom email user model |
 | Configuration | Python DotEnv |
 | Cache | Django LocMemCache |
 | Testing | Django TestCase |
+
+The clone workflow below was verified with Python 3.14.6, Node.js 24.18.0,
+npm 11.16.0, Django 6.1.1, Vite 6.4.6, and React Router 7.18.7. Use Python
+3.14.x and Node.js 24.x for the same tested setup; all Python package
+versions are pinned in `backend/requirements.txt`.
 
 ---
 
@@ -225,6 +230,9 @@ The user table stores:
 - Last login
 
 The SQLite database is stored at `backend/db.sqlite3`. Database credentials are not required.
+Each teammate creates a separate local SQLite database. GitHub synchronizes the
+code and committed JSON master datasets, not live user accounts, transactions,
+or other database records. The SQLite runtime database is ignored by Git.
 
 ---
 
@@ -249,111 +257,194 @@ The SQLite database is stored at `backend/db.sqlite3`. Database credentials are 
 
 ## Quick Start
 
-### 1. Create a virtual environment
+### Requirements
+
+Install Git for Windows, Python 3.14.x, and Node.js 24.x (which includes npm).
+Confirm the commands are available:
 
 ```powershell
-python -m venv .venv
+git --version
+py -3.14 --version
+node --version
+npm --version
+```
+
+### Clone and configure the backend
+
+Run these commands from the directory where you want the repository:
+
+```powershell
+git clone https://github.com/Obulesh37/BusTripAlert_Project.git
+Set-Location BusTripAlert_Project
+Set-Location backend
+py -3.14 -m venv .venv
 .\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+Copy-Item .env.example .env
+notepad .env
 ```
 
-### 2. Install dependencies
+Replace the `SECRET_KEY` placeholder in `backend/.env` with a unique random
+value. Generate one locally with:
 
 ```powershell
-pip install -r backend\requirements.txt
+python -c "import secrets; print(secrets.token_urlsafe(50))"
 ```
 
-### 3. Configure environment
+Copy the result directly into the local `.env`; do not share or commit it.
+`SECRET_KEY` is required. The example enables `DEBUG=True`, sets local HTTP
+origins, and disables HTTPS redirect for the Django development server. Keep
+these settings for local development only. SQLite is the default and needs no
+extra database service or credentials. `DATABASE_URL` and
+`SQLITE_DATABASE_PATH` are optional deployment/database overrides.
 
-Copy `backend\.env.example` to `backend\.env`, then set the security values:
+The `.env` file is ignored by Git. Never put private credentials in
+`.env.example`; edit only your local `.env`.
 
-```text
-SECRET_KEY=replace-with-a-strong-secret-key
-DEBUG=True
-```
+Django reads `backend/.env` using `python-dotenv`; operating-system
+environment variables take precedence. `SECRET_KEY` is the only required
+setting. The example provides local defaults for these other settings:
 
-### 4. Run migrations and import shared master candidates
+| Variable | Purpose |
+|---|---|
+| `DEBUG` | `True` for local development; set `False` in production. |
+| `ALLOWED_HOSTS` | Django host names; defaults to localhost addresses. |
+| `CSRF_TRUSTED_ORIGINS` | Allowed browser origins for CSRF-protected requests. |
+| `CORS_ALLOWED_ORIGINS` | Vite origins allowed to call the API. |
+| `SECURE_SSL_REDIRECT` | `False` for the HTTP-only local development server. |
+| `DATABASE_URL` | Optional PostgreSQL or SQLite URL; SQLite is the default. |
+| `SQLITE_DATABASE_PATH` | Optional SQLite file path override. |
+| `EMAIL_BACKEND` | Console mail backend for local password-reset testing. |
+| `INTERNAL_DEMO_LOGIN_KEY` | Optional secret only when internal demo login is enabled. |
+
+### Initialize the local database and shared datasets
+
+Still in `backend/`, run:
 
 ```powershell
-cd backend
+python manage.py check
+python manage.py makemigrations --check --dry-run
 python manage.py migrate
 python manage.py validate_geography_data
 python manage.py import_geography_data
 python manage.py validate_route_data
 python manage.py import_route_data
-python manage.py check
 ```
 
-The imports read tracked JSON files, not `db.sqlite3`. They are repeat-safe,
-preserve administrator decisions, and leave all imported records unverified.
-The route dataset currently has no entries; imported geography is only a
-partial candidate sample and does not provide verified public bus stops.
-`initialize_project` is an optional convenience command that also imports
-separate development/demo geography; use the explicit commands above when
-you want only shared master candidates.
+The imports read committed JSON files under `backend/data/`, not another
+teammate's database. They are repeatable, preserve administrator decisions,
+and do not approve or verify candidates. The current geography dataset is a
+small sourced sample; the route JSON files are empty because no suitable
+source data was available. No candidate becomes public until an administrator
+verifies it.
 
-### 5. Create an administrator
+### Create an administrator account
 
 ```powershell
 python manage.py createsuperuser
 ```
 
-### 6. Start the server
+This account can sign in to Django Admin at `http://127.0.0.1:8000/admin/`.
+Customer registration creates passenger accounts; operator registration
+creates a pending application that an administrator must approve or reject.
+
+### Start the backend
 
 ```powershell
-python manage.py runserver
+python manage.py runserver 127.0.0.1:8000
 ```
 
-Open:
-```text
-http://127.0.0.1:8000/
-```
+Confirm the health endpoint at `http://127.0.0.1:8000/api/v1/health/`.
+Keep this PowerShell window open; press `Ctrl+C` to stop the server.
 
-### 7. Start the frontend
+### Install and start the frontend
 
-In a separate terminal:
+Open a second PowerShell window in the directory that contains the cloned
+`BusTripAlert_Project` folder, then run:
 
 ```powershell
-cd frontend
+Set-Location BusTripAlert_Project
+Set-Location frontend
 npm ci
+Copy-Item .env.example .env
 npm run dev
 ```
 
-### Fresh-clone setup (Windows PowerShell)
+Open the Vite URL printed in the terminal (normally `http://127.0.0.1:5173/`).
+The frontend API base URL must remain `http://127.0.0.1:8000` for the local
+Django development server. Restart Vite after changing `frontend/.env`.
+Press `Ctrl+C` in the frontend window to stop it.
+
+If PowerShell blocks activation of the virtual environment, do not weaken the
+computer's execution policy. From `backend/`, use the virtual environment's
+Python executable directly instead of `python` for pip and Django commands:
 
 ```powershell
-git clone <repository-url>
-cd BusTripAlert_Project\backend
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
-Copy-Item .env.example .env
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe manage.py check
+.\.venv\Scripts\python.exe manage.py migrate
+.\.venv\Scripts\python.exe manage.py runserver 127.0.0.1:8000
 ```
 
-Set `DEBUG=True` in `backend\.env` for local development and replace the
-placeholder `SECRET_KEY` with a locally generated value. Then:
+### Stop and restart
+
+Press `Ctrl+C` separately in each server window. To restart, use these
+commands in separate PowerShell windows opened at the repository root.
+
+Backend:
 
 ```powershell
-python manage.py migrate
-python manage.py validate_geography_data
-python manage.py import_geography_data
-python manage.py validate_route_data
-python manage.py import_route_data
-python manage.py check
+Set-Location backend
+.\.venv\Scripts\Activate.ps1
+python manage.py runserver 127.0.0.1:8000
+```
+
+Frontend:
+
+```powershell
+Set-Location frontend
+npm run dev
+```
+
+Dependencies and the local database do not need to be reinstalled or recreated.
+
+### Tests and production build
+
+From `backend/`:
+
+```powershell
 python manage.py test
 ```
 
-In another terminal:
+From `frontend/`:
 
 ```powershell
-cd BusTripAlert_Project\frontend
-npm ci
-Copy-Item .env.example .env
 npm run build
-npm run dev
 ```
 
-On macOS/Linux, use `python3 -m venv .venv`, source `.venv/bin/activate`,
-`cp .env.example .env`, and otherwise run the same Django/npm commands.
+The build output is written to the ignored `frontend/dist/` directory.
+
+### Common setup issues
+
+- **`SECRET_KEY` is required:** copy `backend/.env.example` to
+  `backend/.env`, set a unique key, and run Django commands from `backend/`.
+- **Missing Django module:** activate `backend/.venv` and run
+  `python -m pip install -r requirements.txt`.
+- **`npm ci` cannot find a lockfile:** run it from `frontend/`, where
+  `package-lock.json` is located.
+- **Django redirects local HTTP to HTTPS:** for local development use
+  `DEBUG=True` and `SECURE_SSL_REDIRECT=False` in `backend/.env`; do not set
+  the frontend API URL to HTTPS. The local Django development server supports
+  HTTP only.
+- **Browser CORS/CSRF errors:** use the listed local addresses and preserve
+  the `http://localhost:5173` and `http://127.0.0.1:5173` origins in the
+  backend environment.
+- **Port already in use:** stop the other process using port 8000 (backend)
+  or 5173 (Vite), or choose a free port and update the corresponding allowed
+  origins/API URL.
+- **No bus stops or routes appear publicly:** imported shared data is
+  intentionally unverified and unapproved; review and approve records through
+  the administrator workflows before public use.
 
 ---
 
@@ -388,30 +479,20 @@ On macOS/Linux, use `python3 -m venv .venv`, source `.venv/bin/activate`,
 
 ## Running Tests
 
-Run Django system checks:
+From `backend/`, run the complete Django system and test suite:
 
 ```powershell
 python manage.py check
+python manage.py makemigrations --check --dry-run
+python manage.py test
 ```
 
-Run application tests:
+From `frontend/`, install the exact locked dependency set and create a
+production build:
 
 ```powershell
-python manage.py test apps.accounts apps.buses apps.demo apps.geography apps.operators apps.routes -v 1
-```
-
-Build the frontend:
-
-```powershell
-cd ..\frontend
+npm ci
 npm run build
-```
-
-Create or refresh unverified AP-to-Hyderabad route candidates (safe to rerun):
-
-```powershell
-cd ..\backend
-python manage.py seed_route_candidates
 ```
 
 ## Deployment and Database Persistence
