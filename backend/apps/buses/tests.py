@@ -4,7 +4,8 @@ from rest_framework.test import APIClient
 
 from apps.accounts.models import User
 from apps.operators.models import OperatorProfile
-from apps.buses.models import Bus
+from apps.buses.models import Bus, Fleet
+from apps.routes.models import Route
 
 
 class BusAPITests(TestCase):
@@ -59,3 +60,107 @@ class BusAPITests(TestCase):
         )
         self.client_api.force_authenticate(user=self.operator)
         self.assertEqual(self.client_api.get(f'/api/v1/buses/{bus.id}/').status_code, 403)
+
+    def test_duplicate_registration_number_is_rejected(self):
+        Bus.objects.create(
+            operator=self.profile,
+            registration_number='TS 01 AB 1001',
+            name='First Bus',
+            total_seats=30,
+        )
+        self.client_api.force_authenticate(user=self.operator)
+        response = self.client_api.post('/api/v1/buses/', {
+            'registration_number': 'ts 01 ab 1001',
+            'name': 'Duplicate Bus',
+            'bus_type': 'AC',
+            'total_seats': 40,
+        }, format='json')
+        self.assertEqual(response.status_code, 400)
+
+    def test_bus_status_capacity_and_soft_deactivation(self):
+        self.client_api.force_authenticate(user=self.operator)
+        response = self.client_api.post('/api/v1/buses/', {
+            'registration_number': 'TS 01 AB 2000',
+            'name': 'Capacity Bus',
+            'bus_type': 'AC',
+            'total_seats': 0,
+        }, format='json')
+        self.assertEqual(response.status_code, 400)
+
+        bus = Bus.objects.create(
+            operator=self.profile,
+            registration_number='TS 01 AB 2001',
+            name='Retire Bus',
+            total_seats=30,
+        )
+        response = self.client_api.delete(f'/api/v1/buses/{bus.id}/')
+        self.assertEqual(response.status_code, 200)
+        bus.refresh_from_db()
+        self.assertEqual(bus.status, Bus.Status.RETIRED)
+        self.assertFalse(bus.is_active)
+
+    def test_invalid_route_assignment_is_rejected(self):
+        route = Route.objects.create(
+            operator=self.profile,
+            name='Draft Route',
+            origin='A',
+            destination='B',
+            approval_status=Route.ApprovalStatus.DRAFT,
+        )
+        self.client_api.force_authenticate(user=self.operator)
+        response = self.client_api.post('/api/v1/buses/', {
+            'registration_number': 'TS 01 AB 3001',
+            'name': 'Route Bus',
+            'bus_type': 'AC',
+            'total_seats': 40,
+            'route': route.id,
+        }, format='json')
+        self.assertEqual(response.status_code, 400)
+
+    def test_fleet_creation_assignment_and_cross_operator_isolation(self):
+        bus = Bus.objects.create(
+            operator=self.profile,
+            registration_number='TS 01 AB 4001',
+            name='Fleet Bus',
+            total_seats=35,
+        )
+        self.client_api.force_authenticate(user=self.operator)
+        response = self.client_api.post('/api/v1/buses/fleets/', {
+            'name': 'Primary Fleet',
+            'status': 'ACTIVE',
+            'description': 'Main operator fleet',
+        }, format='json')
+        self.assertEqual(response.status_code, 201)
+        fleet = Fleet.objects.get(name='Primary Fleet')
+
+        response = self.client_api.post(
+            f'/api/v1/buses/fleets/{fleet.id}/buses/',
+            {'bus_id': bus.id},
+            format='json',
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(fleet.buses.filter(pk=bus.pk).exists())
+
+        other = User.objects.create_user(
+            email='fleet-owner@example.com',
+            password='FleetPass!2026',
+            role=User.Role.OPERATOR,
+        )
+        other_profile = OperatorProfile.objects.create(
+            user=other,
+            company_name='Fleet Owner',
+            license_number='FLEET-OWNER-1',
+            approval_status=OperatorProfile.ApprovalStatus.APPROVED,
+        )
+        other_bus = Bus.objects.create(
+            operator=other_profile,
+            registration_number='TS 01 AB 4999',
+            name='Other Bus',
+            total_seats=25,
+        )
+        response = self.client_api.post(
+            f'/api/v1/buses/fleets/{fleet.id}/buses/',
+            {'bus_id': other_bus.id},
+            format='json',
+        )
+        self.assertEqual(response.status_code, 404)

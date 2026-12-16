@@ -1,1 +1,28 @@
-[]
+[
+  {
+    "id": "OSM-RELATION-2022095",
+    "name": "Andhra Pradesh",
+    "code": "IN-AP",
+    "country_id": "IN",
+    "provenance": "https://api.openstreetmap.org/api/0.6/relation/2022095/full",
+    "provenance_name": "OpenStreetMap administrative boundary relation 2022095",
+    "verification_notes": "State name and relation ID were returned by OpenStreetMap Nominatim for the Andhra Pradesh, India state query. This is community-maintained boundary data and requires administrator review before use as verified master data.",
+    "source_accessed": "2026-12-16",
+    "source_license": "Open Database License (ODbL) 1.0; attribution: OpenStreetMap contributors",
+    "source_type": "OpenStreetMap",
+    "verification_status": "UNVERIFIED"
+  },
+  {
+    "id": "OSM-RELATION-3250963",
+    "name": "Telangana",
+    "code": "IN-TS",
+    "country_id": "IN",
+    "provenance": "https://api.openstreetmap.org/api/0.6/relation/3250963/full",
+    "provenance_name": "OpenStreetMap administrative boundary relation 3250963",
+    "verification_notes": "State name and relation ID were returned by OpenStreetMap Nominatim for the Telangana, India state query. This is community-maintained boundary data and requires administrator review before use as verified master data.",
+    "source_accessed": "2026-12-16",
+    "source_license": "Open Database License (ODbL) 1.0; attribution: OpenStreetMap contributors",
+    "source_type": "OpenStreetMap",
+    "verification_status": "UNVERIFIED"
+  }
+]

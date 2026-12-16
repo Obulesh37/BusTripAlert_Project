@@ -12,7 +12,7 @@ from rest_framework_simplejwt.tokens import AccessToken, RefreshToken
 
 from apps.accounts.models import User
 from apps.accounts.serializers import issue_jwt_tokens_for_user
-from apps.geography.models import BusStop
+from apps.geography.models import BusStop, State
 
 
 class HealthAndCORSTests(TestCase):
@@ -361,6 +361,9 @@ class ProjectInitializationTests(TestCase):
 
         self.assertEqual(first_stop_count, second_stop_count)
         self.assertGreater(second_stop_count, 0)
+        telangana = State.objects.get(name='Telangana')
+        self.assertEqual(telangana.code, 'IN-TS')
+        self.assertEqual(telangana.source_type, 'OpenStreetMap')
         self.assertFalse(
             BusStop.objects.filter(is_verified=True).exists()
         )

@@ -32,6 +32,33 @@ def _required_text(value, max_length):
     return value.strip()
 
 
+def _route_page(request, items):
+    try:
+        page = int(request.query_params.get('page', 1))
+        page_size = int(request.query_params.get('page_size', 50))
+    except (TypeError, ValueError):
+        return None, None, api_error(
+            'Invalid pagination parameters.',
+            {'page': ['Page and page_size must be positive integers.']},
+            400,
+        )
+    if page < 1 or page_size < 1 or page_size > 100:
+        return None, None, api_error(
+            'Invalid pagination parameters.',
+            {'page': ['Use page >= 1 and page_size between 1 and 100.']},
+            400,
+        )
+    count = items.count() if hasattr(items, 'count') and not isinstance(items, list) else len(items)
+    start = (page - 1) * page_size
+    pagination = {
+        'page': page,
+        'page_size': page_size,
+        'count': count,
+        'total_pages': (count + page_size - 1) // page_size,
+    }
+    return items[start:start + page_size], pagination, None
+
+
 class RouteListCreateAPIView(APIView):
     permission_classes = [AllowAny]
 
@@ -53,7 +80,13 @@ class RouteListCreateAPIView(APIView):
                 approval_status=Route.ApprovalStatus.APPROVED,
             )
             routes = [route for route in routes if route.eligibility()['eligible']]
-        return api_success('Routes retrieved successfully.', {'routes': RouteSerializer(routes, many=True).data})
+        routes, pagination, error = _route_page(request, routes)
+        if error:
+            return error
+        return api_success(
+            'Routes retrieved successfully.',
+            {'routes': RouteSerializer(routes, many=True).data, 'pagination': pagination},
+        )
 
     def post(self, request):
         if not request.user.is_admin_role and not request.user.is_operator:
@@ -473,9 +506,12 @@ class RouteSearchAPIView(APIView):
             not request.user.is_admin_role and not request.user.is_operator
         ):
             routes = [route for route in routes if route.eligibility()['eligible']]
+        routes, pagination, error = _route_page(request, routes)
+        if error:
+            return error
         return api_success(
             'Approved route search completed.',
-            {'routes': RouteSerializer(routes, many=True).data},
+            {'routes': RouteSerializer(routes, many=True).data, 'pagination': pagination},
         )
 
 

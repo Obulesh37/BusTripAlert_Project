@@ -62,6 +62,7 @@ export default function RouteMasterPage() {
   const canEditStops = isAdmin || user?.role === 'OPERATOR';
   const [query, setQuery] = useState('');
   const [routes, setRoutes] = useState([]);
+  const [routePagination, setRoutePagination] = useState(null);
   const [masterStops, setMasterStops] = useState([]);
   const [selected, setSelected] = useState(null);
   const [stops, setStops] = useState([]);
@@ -91,14 +92,15 @@ export default function RouteMasterPage() {
     estimated_duration_minutes: '',
   });
 
-  const loadRoutes = async (search = '') => {
+  const loadRoutes = async (search = '', page = 1) => {
     setError('');
     setLoading(true);
     try {
       const response = search
-        ? await routeApi.search(search)
-        : await routeApi.list();
+        ? await routeApi.search(search, page)
+        : await routeApi.list(page);
       setRoutes(response.data?.data?.routes || []);
+      setRoutePagination(response.data?.data?.pagination || null);
     } catch (err) {
       setError(extractApiErrorMessage(err, 'Could not load approved routes.'));
     } finally {
@@ -426,6 +428,29 @@ export default function RouteMasterPage() {
               </button>
             ))}
             {!loading && routes.length === 0 && <p className="text-muted mb-0">No routes found.</p>}
+            {routePagination?.total_pages > 1 && (
+              <div className="d-flex justify-content-between align-items-center mt-3">
+                <button
+                  type="button"
+                  className="btn btn-sm btn-outline-secondary"
+                  disabled={loading || routePagination.page <= 1}
+                  onClick={() => loadRoutes(query, routePagination.page - 1)}
+                >
+                  Previous
+                </button>
+                <span className="small text-muted">
+                  Page {routePagination.page} of {routePagination.total_pages} ({routePagination.count} routes)
+                </span>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-outline-secondary"
+                  disabled={loading || routePagination.page >= routePagination.total_pages}
+                  onClick={() => loadRoutes(query, routePagination.page + 1)}
+                >
+                  Next
+                </button>
+              </div>
+            )}
           </div>
         </div>
 

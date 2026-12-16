@@ -1,1 +1,32 @@
-[]
+[
+  {
+    "id": "OSM-RELATION-7868535",
+    "name": "Hyderabad",
+    "district_id": "OSM-RELATION-7255986",
+    "kind": "CITY",
+    "provenance": "https://api.openstreetmap.org/api/0.6/relation/7868535/full",
+    "provenance_name": "OpenStreetMap city relation 7868535",
+    "verification_notes": "The OpenStreetMap relation is tagged as the place Hyderabad. Community mapping is not an authoritative municipal gazetteer; verify the parent district and scope before public use.",
+    "source_accessed": "2026-12-16",
+    "source_license": "Open Database License (ODbL) 1.0; attribution: OpenStreetMap contributors",
+    "source_type": "OpenStreetMap",
+    "verification_status": "UNVERIFIED"
+  },
+  {
+    "id": "OSM-NODE-1880441437",
+    "name": "Vijayawada",
+    "district_id": "OSM-RELATION-14000341",
+    "kind": "CITY",
+    "latitude": 16.5191525,
+    "longitude": 80.6238204,
+    "gps_provenance": "https://api.openstreetmap.org/api/0.6/node/1880441437.json",
+    "gps_source_name": "OpenStreetMap node 1880441437 coordinates",
+    "provenance": "https://api.openstreetmap.org/api/0.6/node/1880441437.json",
+    "provenance_name": "OpenStreetMap place node 1880441437",
+    "verification_notes": "The source node is tagged place=city and name=Vijayawada. Coordinates are copied from the node API response; verify current district classification and source before public use.",
+    "source_accessed": "2026-12-16",
+    "source_license": "Open Database License (ODbL) 1.0; attribution: OpenStreetMap contributors",
+    "source_type": "OpenStreetMap",
+    "verification_status": "UNVERIFIED"
+  }
+]

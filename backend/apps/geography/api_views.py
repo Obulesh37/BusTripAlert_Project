@@ -365,10 +365,23 @@ class StopListAPIView(APIView):
         )
         search = (request.query_params.get('search') or '').strip()
         city = (request.query_params.get('city') or '').strip()
+        locality = (request.query_params.get('locality') or '').strip()
         if search:
             qs = qs.filter(Q(name__icontains=search) | Q(code__icontains=search))
         if city:
-            qs = qs.filter(city__name__icontains=city)
+            try:
+                qs = qs.filter(city_id=int(city))
+            except ValueError:
+                qs = qs.filter(city__name__icontains=city)
+        if locality:
+            try:
+                qs = qs.filter(locality_id=int(locality))
+            except ValueError:
+                return api_error(
+                    'Invalid locality filter.',
+                    {'locality': ['Provide a valid locality id.']},
+                    400,
+                )
         district = (request.query_params.get('district') or '').strip()
         if district:
             try:

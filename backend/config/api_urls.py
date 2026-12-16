@@ -6,4 +6,7 @@ urlpatterns = [
     path('accounts/', include('apps.accounts.api_urls', namespace='accounts_api_v1')),
     path('operators/', include('apps.operators.api_urls', namespace='operators_api_v1')),
     path('demo/', include('apps.demo.api_urls', namespace='demo_api_v1')),
+    path('buses/', include('apps.buses.urls', namespace='buses_api_v1')),
+    path('routes/', include('apps.routes.urls', namespace='routes_api_v1')),
+    path('geography/', include('apps.geography.urls', namespace='geography_api_v1')),
 ]

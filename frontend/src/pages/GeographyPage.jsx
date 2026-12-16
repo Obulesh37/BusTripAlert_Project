@@ -4,6 +4,33 @@ import { bookingApi, extractApiErrorMessage, geographyApi } from '../api/client'
 import LocationSearch from '../components/LocationSearch';
 import { useAuth } from '../context/AuthContext';
 
+function PaginationControls({ pagination, onChange }) {
+  if (!pagination || pagination.total_pages <= 1) return null;
+  return (
+    <div className="d-flex justify-content-between align-items-center mt-2">
+      <button
+        type="button"
+        className="btn btn-sm btn-outline-secondary"
+        disabled={pagination.page <= 1}
+        onClick={() => onChange(pagination.page - 1)}
+      >
+        Previous
+      </button>
+      <span className="small text-muted">
+        Page {pagination.page} of {pagination.total_pages} ({pagination.count} records)
+      </span>
+      <button
+        type="button"
+        className="btn btn-sm btn-outline-secondary"
+        disabled={pagination.page >= pagination.total_pages}
+        onClick={() => onChange(pagination.page + 1)}
+      >
+        Next
+      </button>
+    </div>
+  );
+}
+
 function LocationMapPreview({ location }) {
   const latitude = Number(location.latitude);
   const longitude = Number(location.longitude);
@@ -48,6 +75,8 @@ export default function GeographyPage() {
   const [districts, setDistricts] = useState([]);
   const [localities, setLocalities] = useState([]);
   const [hierarchyLoading, setHierarchyLoading] = useState(false);
+  const [initialLoading, setInitialLoading] = useState(true);
+  const [pageInfo, setPageInfo] = useState({});
   const [hierarchySelection, setHierarchySelection] = useState({
     country: '',
     state: '',
@@ -77,6 +106,11 @@ export default function GeographyPage() {
         setStates(statesResponse.data?.data?.states || []);
         setCities(citiesResponse.data?.data?.cities || []);
         setStops(stopsResponse.data?.data?.pickup_points || []);
+        setPageInfo({
+          countries: countriesResponse.data?.data?.pagination,
+          states: statesResponse.data?.data?.pagination,
+          cities: citiesResponse.data?.data?.pagination,
+        });
         setDemoData(demoResponse.data?.data || null);
         const csvStops = demoResponse.data?.data?.csv_stops || [];
         setPickupStopId((current) => current || String(
@@ -86,7 +120,8 @@ export default function GeographyPage() {
           csvStops.find((stop) => stop.name === 'MGBS Hyderabad')?.id || '',
         ));
       })
-      .catch((err) => setError(extractApiErrorMessage(err, 'Could not load the geography database.')));
+      .catch((err) => setError(extractApiErrorMessage(err, 'Could not load the geography database.')))
+      .finally(() => setInitialLoading(false));
   }, []);
 
   useEffect(() => {
@@ -103,23 +138,41 @@ export default function GeographyPage() {
       });
   }, [isAuthenticated]);
 
-  const loadDistricts = async (stateId) => {
-    setHierarchySelection((current) => ({
-      ...current,
-      state: stateId,
-      district: '',
-      city: '',
-      locality: '',
-    }));
-    setDistricts([]);
-    setCities([]);
-    setLocalities([]);
-    setStops([]);
+  const loadCountries = async (page = 1) => {
+    setHierarchyLoading(true);
+    try {
+      const response = await geographyApi.countries('', page);
+      const values = response.data?.data?.countries || [];
+      setCountries((current) => page === 1 ? values : [...current, ...values]);
+      setPageInfo((current) => ({ ...current, countries: response.data?.data?.pagination }));
+    } catch (err) {
+      setError(extractApiErrorMessage(err, 'Could not load countries.'));
+    } finally {
+      setHierarchyLoading(false);
+    }
+  };
+
+  const loadDistricts = async (stateId, page = 1) => {
+    if (page === 1) {
+      setHierarchySelection((current) => ({
+        ...current,
+        state: stateId,
+        district: '',
+        city: '',
+        locality: '',
+      }));
+      setDistricts([]);
+      setCities([]);
+      setLocalities([]);
+      setStops([]);
+    }
     if (!stateId) return;
     setHierarchyLoading(true);
     try {
-      const response = await geographyApi.districts('', stateId);
-      setDistricts(response.data?.data?.districts || []);
+      const response = await geographyApi.districts('', stateId, page);
+      const values = response.data?.data?.districts || [];
+      setDistricts((current) => page === 1 ? values : [...current, ...values]);
+      setPageInfo((current) => ({ ...current, districts: response.data?.data?.pagination }));
     } catch (err) {
       setError(extractApiErrorMessage(err, 'Could not load districts.'));
     } finally {
@@ -127,24 +180,28 @@ export default function GeographyPage() {
     }
   };
 
-  const loadStates = async (countryId) => {
-    setHierarchySelection({
-      country: countryId,
-      state: '',
-      district: '',
-      city: '',
-      locality: '',
-    });
-    setStates([]);
-    setDistricts([]);
-    setCities([]);
-    setLocalities([]);
-    setStops([]);
+  const loadStates = async (countryId, page = 1) => {
+    if (page === 1) {
+      setHierarchySelection({
+        country: countryId,
+        state: '',
+        district: '',
+        city: '',
+        locality: '',
+      });
+      setStates([]);
+      setDistricts([]);
+      setCities([]);
+      setLocalities([]);
+      setStops([]);
+    }
     if (!countryId) return;
     setHierarchyLoading(true);
     try {
-      const response = await geographyApi.states('', countryId);
-      setStates(response.data?.data?.states || []);
+      const response = await geographyApi.states('', countryId, page);
+      const values = response.data?.data?.states || [];
+      setStates((current) => page === 1 ? values : [...current, ...values]);
+      setPageInfo((current) => ({ ...current, states: response.data?.data?.pagination }));
     } catch (err) {
       setError(extractApiErrorMessage(err, 'Could not load states.'));
     } finally {
@@ -152,21 +209,25 @@ export default function GeographyPage() {
     }
   };
 
-  const loadCities = async (districtId) => {
-    setHierarchySelection((current) => ({
-      ...current,
-      district: districtId,
-      city: '',
-      locality: '',
-    }));
-    setCities([]);
-    setLocalities([]);
-    setStops([]);
+  const loadCities = async (districtId, page = 1) => {
+    if (page === 1) {
+      setHierarchySelection((current) => ({
+        ...current,
+        district: districtId,
+        city: '',
+        locality: '',
+      }));
+      setCities([]);
+      setLocalities([]);
+      setStops([]);
+    }
     if (!districtId) return;
     setHierarchyLoading(true);
     try {
-      const response = await geographyApi.cities('', districtId);
-      setCities(response.data?.data?.cities || []);
+      const response = await geographyApi.cities('', districtId, page);
+      const values = response.data?.data?.cities || [];
+      setCities((current) => page === 1 ? values : [...current, ...values]);
+      setPageInfo((current) => ({ ...current, cities: response.data?.data?.pagination }));
     } catch (err) {
       setError(extractApiErrorMessage(err, 'Could not load cities.'));
     } finally {
@@ -174,23 +235,24 @@ export default function GeographyPage() {
     }
   };
 
-  const loadLocalities = async (cityId) => {
-    setHierarchySelection((current) => ({
-      ...current,
-      city: cityId,
-      locality: '',
-    }));
-    setLocalities([]);
-    setStops([]);
+  const loadLocalities = async (cityId, page = 1) => {
+    if (page === 1) {
+      setHierarchySelection((current) => ({
+        ...current,
+        city: cityId,
+        locality: '',
+      }));
+      setLocalities([]);
+      setStops([]);
+    }
     if (!cityId) return;
     setHierarchyLoading(true);
     try {
-      const [localityResponse, stopResponse] = await Promise.all([
-        geographyApi.locations('', cityId),
-        geographyApi.stops('', cityId),
-      ]);
-      setLocalities(localityResponse.data?.data?.locations || []);
-      setStops(stopResponse.data?.data?.stops || []);
+      const localityResponse = await geographyApi.locations('', cityId, page);
+      const values = localityResponse.data?.data?.locations || [];
+      setLocalities((current) => page === 1 ? values : [...current, ...values]);
+      setPageInfo((current) => ({ ...current, localities: localityResponse.data?.data?.pagination }));
+      if (page === 1) await loadStops(cityId, 1);
     } catch (err) {
       setError(extractApiErrorMessage(err, 'Could not load localities and bus stops.'));
     } finally {
@@ -198,16 +260,27 @@ export default function GeographyPage() {
     }
   };
 
+  const loadStops = async (cityId, page = 1, localityId = '') => {
+    if (!cityId) return;
+    try {
+      const response = await geographyApi.stops('', cityId, page, localityId);
+      const values = response.data?.data?.stops || [];
+      setStops((current) => page === 1 ? values : [...current, ...values]);
+      setPageInfo((current) => ({ ...current, stops: response.data?.data?.pagination }));
+    } catch (err) {
+      setError(extractApiErrorMessage(err, 'Could not load bus stops.'));
+    }
+  };
+
   const loadLocalityStops = async (localityId) => {
     setHierarchySelection((current) => ({ ...current, locality: localityId }));
-    if (!localityId) return;
+    if (!localityId) {
+      await loadStops(hierarchySelection.city, 1);
+      return;
+    }
     setHierarchyLoading(true);
     try {
-      const response = await geographyApi.stops('', hierarchySelection.city);
-      const filtered = (response.data?.data?.stops || []).filter(
-        (stop) => String(stop.locality) === String(localityId),
-      );
-      setStops(filtered);
+      await loadStops(hierarchySelection.city, 1, localityId);
     } catch (err) {
       setError(extractApiErrorMessage(err, 'Could not load bus stops.'));
     } finally {
@@ -260,9 +333,15 @@ export default function GeographyPage() {
         <p className="mb-0 text-white-50">Database-backed locations shared by every dashboard.</p>
       </div>
       {error && <div className="alert alert-danger">{error}</div>}
+      {!initialLoading && countries.length === 0 && (
+        <div className="alert alert-warning">
+          No administrator-verified geography is available yet. Imported candidates remain hidden here until an administrator verifies them.
+        </div>
+      )}
 
       <section className="bta-card p-4 mb-4" aria-labelledby="hierarchy-heading">
         <h2 className="h5 fw-bold mb-3" id="hierarchy-heading">Verified Geography Hierarchy</h2>
+        {initialLoading && <div className="small text-muted mb-2">Loading verified geography...</div>}
         {hierarchyLoading && <div className="small text-muted mb-2">Loading geography selections...</div>}
         <div className="row g-3">
           <div className="col-md-6 col-lg-2">
@@ -271,6 +350,7 @@ export default function GeographyPage() {
               <option value="">Select country</option>
               {countries.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}
             </select>
+            <PaginationControls pagination={pageInfo.countries} onChange={loadCountries} />
           </div>
           <div className="col-md-6 col-lg-2">
             <label className="form-label" htmlFor="geo-state">State</label>
@@ -278,6 +358,10 @@ export default function GeographyPage() {
               <option value="">Select state</option>
               {states.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}
             </select>
+            <PaginationControls
+              pagination={hierarchySelection.country ? pageInfo.states : null}
+              onChange={(page) => loadStates(hierarchySelection.country, page)}
+            />
           </div>
           <div className="col-md-6 col-lg-2">
             <label className="form-label" htmlFor="geo-district">District</label>
@@ -285,6 +369,10 @@ export default function GeographyPage() {
               <option value="">Select district</option>
               {districts.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}
             </select>
+            <PaginationControls
+              pagination={hierarchySelection.state ? pageInfo.districts : null}
+              onChange={(page) => loadDistricts(hierarchySelection.state, page)}
+            />
           </div>
           <div className="col-md-6 col-lg-2">
             <label className="form-label" htmlFor="geo-city">City / Town / Village</label>
@@ -292,6 +380,10 @@ export default function GeographyPage() {
               <option value="">Select city</option>
               {cities.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}
             </select>
+            <PaginationControls
+              pagination={hierarchySelection.district ? pageInfo.cities : null}
+              onChange={(page) => loadCities(hierarchySelection.district, page)}
+            />
           </div>
           <div className="col-md-6 col-lg-3">
             <label className="form-label" htmlFor="geo-locality">Locality</label>
@@ -299,6 +391,10 @@ export default function GeographyPage() {
               <option value="">Select locality</option>
               {localities.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}
             </select>
+            <PaginationControls
+              pagination={hierarchySelection.city ? pageInfo.localities : null}
+              onChange={(page) => loadLocalities(hierarchySelection.city, page)}
+            />
           </div>
           <div className="col-md-12 col-lg-3">
             <label className="form-label" htmlFor="geo-stop">Verified bus stop</label>
@@ -309,6 +405,10 @@ export default function GeographyPage() {
               <option value="">Select bus stop</option>
               {stops.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}
             </select>
+            <PaginationControls
+              pagination={hierarchySelection.city ? pageInfo.stops : null}
+              onChange={(page) => loadStops(hierarchySelection.city, page, hierarchySelection.locality)}
+            />
           </div>
         </div>
         {stops.length === 0 && hierarchySelection.locality && (
@@ -437,18 +537,21 @@ export default function GeographyPage() {
           <div className="bta-card p-4">
             <h2 className="h5 fw-bold">States ({states.length})</h2>
             {states.map((item) => <div className="border-bottom py-1" key={item.id}>{item.name} ({item.code})</div>)}
+            {states.length === 0 && <p className="small text-muted mb-0">No verified states loaded.</p>}
           </div>
         </div>
         <div className="col-md-4">
           <div className="bta-card p-4">
             <h2 className="h5 fw-bold">Cities ({cities.length})</h2>
             {cities.slice(0, 30).map((item) => <div className="border-bottom py-1" key={item.id}>{item.name}</div>)}
+            {cities.length === 0 && <p className="small text-muted mb-0">No verified cities loaded.</p>}
           </div>
         </div>
         <div className="col-md-4">
           <div className="bta-card p-4">
             <h2 className="h5 fw-bold">Approved Pickup Points ({stops.length})</h2>
             {stops.slice(0, 30).map((item) => <div className="border-bottom py-1" key={item.id}>{item.name}</div>)}
+            {stops.length === 0 && <p className="small text-muted mb-0">No verified, approved pickup points loaded.</p>}
           </div>
         </div>
       </div>

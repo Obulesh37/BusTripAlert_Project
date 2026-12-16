@@ -192,12 +192,22 @@ export const fleetApi = {
   create: (payload) => apiClient.post('/api/v1/buses/', payload),
   update: (id, payload) => apiClient.patch(`/api/v1/buses/${id}/`, payload),
   remove: (id) => apiClient.delete(`/api/v1/buses/${id}/`),
+  listFleets: () => apiClient.get('/api/v1/buses/fleets/'),
+  createFleet: (payload) => apiClient.post('/api/v1/buses/fleets/', payload),
+  updateFleet: (id, payload) => apiClient.patch(`/api/v1/buses/fleets/${id}/`, payload),
+  removeFleet: (id) => apiClient.delete(`/api/v1/buses/fleets/${id}/`),
+  assignBus: (fleetId, busId) =>
+    apiClient.post(`/api/v1/buses/fleets/${fleetId}/buses/`, { bus_id: busId }),
+  removeBus: (fleetId, busId) =>
+    apiClient.delete(`/api/v1/buses/fleets/${fleetId}/buses/`, { data: { bus_id: busId } }),
 };
 
 export const routeApi = {
-  list: () => apiClient.get('/api/v1/routes/'),
+  list: (page = 1, pageSize = 50) =>
+    apiClient.get('/api/v1/routes/', { params: { page, page_size: pageSize } }),
   detail: (id) => apiClient.get(`/api/v1/routes/${id}/`),
-  search: (q) => apiClient.get('/api/v1/routes/search/', { params: { q } }),
+  search: (q, page = 1, pageSize = 50) =>
+    apiClient.get('/api/v1/routes/search/', { params: { q, page, page_size: pageSize } }),
   stops: (id) => apiClient.get(`/api/v1/routes/${id}/stops/`),
   map: (id) => apiClient.get(`/api/v1/routes/${id}/map/`),
   eligibility: (id) => apiClient.get(`/api/v1/routes/${id}/eligibility/`),
@@ -226,25 +236,30 @@ export const routeApi = {
 export const geographyApi = {
   demo: () => apiClient.get('/api/v1/geography/demo/'),
   adminList: () => apiClient.get('/api/v1/geography/admin/'),
-  states: (search = '', country = '') =>
+  states: (search = '', country = '', page = 1) =>
     apiClient.get('/api/v1/geography/states/', {
-      params: { ...(search ? { search } : {}), ...(country ? { country } : {}) },
+      params: { ...(search ? { search } : {}), ...(country ? { country } : {}), page },
     }),
-  districts: (search = '', state = '') =>
+  districts: (search = '', state = '', page = 1) =>
     apiClient.get('/api/v1/geography/districts/', {
-      params: { ...(search ? { search } : {}), ...(state ? { state } : {}) },
+      params: { ...(search ? { search } : {}), ...(state ? { state } : {}), page },
     }),
-  cities: (search = '', district = '') =>
+  cities: (search = '', district = '', page = 1) =>
     apiClient.get('/api/v1/geography/cities/', {
-      params: { ...(search ? { search } : {}), ...(district ? { district } : {}) },
+      params: { ...(search ? { search } : {}), ...(district ? { district } : {}), page },
     }),
-  locations: (search = '', city = '') =>
+  locations: (search = '', city = '', page = 1) =>
     apiClient.get('/api/v1/geography/locations/', {
-      params: { ...(search ? { search } : {}), ...(city ? { city } : {}) },
+      params: { ...(search ? { search } : {}), ...(city ? { city } : {}), page },
     }),
-  stops: (search = '', city = '') =>
+  stops: (search = '', city = '', page = 1, locality = '') =>
     apiClient.get('/api/v1/geography/stops/', {
-      params: { ...(search ? { search } : {}), ...(city ? { city } : {}) },
+      params: {
+        ...(search ? { search } : {}),
+        ...(city ? { city } : {}),
+        ...(locality ? { locality } : {}),
+        page,
+      },
     }),
   search: (q) =>
     apiClient.get('/api/v1/geography/search/', { params: { q } }),
@@ -260,15 +275,15 @@ export const geographyApi = {
     apiClient.post(`/api/v1/geography/admin/${modelName}/${id}/verify/`, payload),
   adminReject: (modelName, id, payload) =>
     apiClient.post(`/api/v1/geography/admin/${modelName}/${id}/reject/`, payload),
-  countries: (search = '') =>
-    apiClient.get('/api/v1/geography/countries/', { params: search ? { search } : {} }),
-  towns: (district = '', search = '') =>
+  countries: (search = '', page = 1) =>
+    apiClient.get('/api/v1/geography/countries/', { params: { ...(search ? { search } : {}), page } }),
+  towns: (district = '', search = '', page = 1) =>
     apiClient.get('/api/v1/geography/towns/', {
-      params: { ...(district ? { district } : {}), ...(search ? { search } : {}) },
+      params: { ...(district ? { district } : {}), ...(search ? { search } : {}), page },
     }),
-  villages: (district = '', search = '') =>
+  villages: (district = '', search = '', page = 1) =>
     apiClient.get('/api/v1/geography/villages/', {
-      params: { ...(district ? { district } : {}), ...(search ? { search } : {}) },
+      params: { ...(district ? { district } : {}), ...(search ? { search } : {}), page },
     }),
 };
 

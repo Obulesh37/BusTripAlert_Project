@@ -140,6 +140,7 @@ class Command(BaseCommand):
                         'code': state_code,
                         'source_type': row['source_type'].strip(),
                     },
+                    fallback_lookup={'name__iexact': state_name},
                 )
                 if state.country_id is None and not state.is_verified:
                     state.country = country
@@ -237,10 +238,29 @@ class Command(BaseCommand):
         )
 
     @staticmethod
-    def _get_unverified(model, lookup, defaults):
+    def _get_unverified(model, lookup, defaults, fallback_lookup=None):
         obj = model.objects.filter(**lookup).first()
+        if obj is None and fallback_lookup:
+            obj = model.objects.filter(**fallback_lookup).first()
         if obj is not None:
-            if not obj.is_verified:
+            is_admin_controlled = bool(
+                obj.is_verified
+                or obj.verified_by_id
+                or obj.verified_at
+                or obj.rejection_reason.strip()
+                or not obj.is_active
+                or (isinstance(obj, BusStop) and obj.is_approved_pickup)
+            )
+            is_shared_source = (
+                bool(obj.source_type)
+                and obj.source_type.casefold() not in {
+                    'demo_data',
+                    'geography_demo_data',
+                    'gtfs_demo_data',
+                }
+                and obj.source_type != defaults.get('source_type')
+            )
+            if not is_admin_controlled and not is_shared_source:
                 for field, value in defaults.items():
                     setattr(obj, field, value)
                 obj.is_active = True

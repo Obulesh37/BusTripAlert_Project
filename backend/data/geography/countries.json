@@ -1,1 +1,14 @@
-[]
+[
+  {
+    "id": "IN",
+    "name": "India",
+    "code": "IN",
+    "provenance": "https://www.iso.org/obp/ui/#iso:code:3166:IN",
+    "provenance_name": "ISO Online Browsing Platform, ISO 3166-1",
+    "verification_notes": "Country name and alpha-2 code are from the ISO 3166-1 entry. Dataset inclusion is a sourced candidate and does not constitute administrator verification.",
+    "source_accessed": "2026-12-16",
+    "source_license": "ISO 3166-1; refer to ISO terms of use.",
+    "source_type": "ISO",
+    "verification_status": "UNVERIFIED"
+  }
+]

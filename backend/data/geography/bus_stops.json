@@ -1,1 +1,40 @@
-[]
+[
+  {
+    "id": "OSM-NODE-3991742176",
+    "name": "Bus stop - Lower Tank Bund Road",
+    "source_name": "Bus stop",
+    "code": "OSM-NODE-3991742176",
+    "city_id": "OSM-RELATION-7868535",
+    "locality_id": "IN-TS-HYD-LOCALITY-GAGAN-MAHAL",
+    "latitude": 17.4171678,
+    "longitude": 78.4817732,
+    "gps_provenance": "https://api.openstreetmap.org/api/0.6/node/3991742176.json",
+    "gps_source_name": "OpenStreetMap node 3991742176 coordinates",
+    "provenance": "https://api.openstreetmap.org/api/0.6/node/3991742176.json",
+    "provenance_name": "OpenStreetMap node 3991742176",
+    "verification_notes": "Source tags are amenity=bus_station and name=Bus stop; OSM also marks fixme=precise tag. The display name includes the source-derived Lower Tank Bund Road address to distinguish this generic name; review the feature type, address and coordinates before verification.",
+    "source_accessed": "2026-12-16",
+    "source_license": "Open Database License (ODbL) 1.0; attribution: OpenStreetMap contributors",
+    "source_type": "OpenStreetMap",
+    "verification_status": "UNVERIFIED"
+  },
+  {
+    "id": "OSM-NODE-1447172211",
+    "name": "Bus Stop - Hyderguda Main Road",
+    "source_name": "Bus Stop",
+    "code": "OSM-NODE-1447172211",
+    "city_id": "OSM-RELATION-7868535",
+    "locality_id": "IN-TS-HYD-LOCALITY-HYDERGUDA",
+    "latitude": 17.3986799,
+    "longitude": 78.4817807,
+    "gps_provenance": "https://api.openstreetmap.org/api/0.6/node/1447172211.json",
+    "gps_source_name": "OpenStreetMap node 1447172211 coordinates",
+    "provenance": "https://api.openstreetmap.org/api/0.6/node/1447172211.json",
+    "provenance_name": "OpenStreetMap node 1447172211",
+    "verification_notes": "Source tags are amenity=bus_station and name=Bus Stop. The display name includes the source-derived Hyderguda Main Road address to distinguish this generic name; review the feature type, address and coordinates before verification.",
+    "source_accessed": "2026-12-16",
+    "source_license": "Open Database License (ODbL) 1.0; attribution: OpenStreetMap contributors",
+    "source_type": "OpenStreetMap",
+    "verification_status": "UNVERIFIED"
+  }
+]

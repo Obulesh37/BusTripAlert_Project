@@ -118,6 +118,18 @@ class GeographyAPITests(TestCase):
         self.assertEqual(stop_record['locality'], self.locality.id)
         self.assertTrue(stop_record['is_verified'])
 
+    def test_stop_list_filters_by_city_and_locality_ids(self):
+        response = self.client_api.get(
+            f'/api/v1/geography/stops/?city={self.city.id}&locality={self.locality.id}&page=1'
+        )
+        self.assertEqual(response.status_code, 200)
+        stops = response.data['data']['stops']
+        self.assertEqual([item['id'] for item in stops], [self.stop.id])
+        self.assertEqual(response.data['data']['pagination']['count'], 1)
+
+        invalid = self.client_api.get('/api/v1/geography/stops/?locality=not-an-id')
+        self.assertEqual(invalid.status_code, 400)
+
     def test_public_descendants_require_verified_country_when_country_is_assigned(self):
         country = Country.objects.create(
             name='Unverified Parent Country',
@@ -230,14 +242,18 @@ class GeographyAPITests(TestCase):
             'provenance': 'https://example.test/geography',
             'provenance_name': 'Test geography source',
             'verification_notes': 'Test source evidence.',
+            'source_accessed': '2026-12-16',
+            'source_license': 'Test license',
+            'verification_status': 'UNVERIFIED',
         }
         records = {
-            'countries.json': [{**source, 'name': 'Test Country', 'code': 'TC'}],
+            'countries.json': [{**source, 'id': 'country-tc', 'name': 'Test Country', 'code': 'TC'}],
             'states.json': [{
                 **source,
+                'id': 'state-ts',
                 'name': 'Test State',
                 'code': 'TS',
-                'country_code': 'TC',
+                'country_id': 'country-tc',
             }],
             'districts.json': [],
             'cities.json': [],
@@ -269,14 +285,18 @@ class GeographyAPITests(TestCase):
             'provenance': 'https://example.test/geography',
             'provenance_name': 'Test geography source',
             'verification_notes': 'Test source evidence.',
+            'source_accessed': '2026-12-16',
+            'source_license': 'Test license',
+            'verification_status': 'UNVERIFIED',
         }
         records = {
             'countries.json': [],
             'states.json': [{
                 **source,
+                'id': 'state-orphan',
                 'name': 'Orphan State',
                 'code': 'OS',
-                'country_code': 'MISSING',
+                'country_id': 'MISSING',
             }],
             'districts.json': [],
             'cities.json': [],
@@ -292,6 +312,54 @@ class GeographyAPITests(TestCase):
             with self.assertRaises(CommandError):
                 call_command('import_geography_data', str(data_dir), verbosity=0)
         self.assertFalse(State.objects.filter(code='OS').exists())
+
+    def test_bundled_geography_json_validates_with_source_metadata(self):
+        output = io.StringIO()
+        call_command('validate_geography_data', stdout=output, verbosity=0)
+        self.assertIn('Validated 11 geography source records', output.getvalue())
+
+    def test_bundled_geography_import_is_idempotent_at_model_coordinate_precision(self):
+        first = io.StringIO()
+        second = io.StringIO()
+        call_command('import_geography_data', stdout=first, verbosity=0)
+        call_command('import_geography_data', stdout=second, verbosity=0)
+        self.assertIn('10 created', first.getvalue())
+        self.assertIn('0 updated', second.getvalue())
+        stop = BusStop.objects.get(code='OSM-NODE-3991742176')
+        self.assertFalse(stop.is_verified)
+        self.assertFalse(stop.is_approved_pickup)
+        self.assertEqual(str(stop.latitude), '17.417168')
+
+    def test_geography_json_validator_rejects_duplicate_stable_ids(self):
+        source = {
+            'provenance': 'https://example.test/geography',
+            'provenance_name': 'Test geography source',
+            'verification_notes': 'Test source evidence.',
+            'source_accessed': '2026-12-16',
+            'source_license': 'Test license',
+            'verification_status': 'UNVERIFIED',
+        }
+        records = {
+            'countries.json': [{
+                **source, 'id': 'country-test', 'name': 'Test Country', 'code': 'TC',
+            }],
+            'states.json': [
+                {**source, 'id': 'duplicate', 'name': 'State One', 'code': 'S1', 'country_id': 'country-test'},
+                {**source, 'id': 'duplicate', 'name': 'State Two', 'code': 'S2', 'country_id': 'country-test'},
+            ],
+            'districts.json': [],
+            'cities.json': [],
+            'towns.json': [],
+            'villages.json': [],
+            'localities.json': [],
+            'bus_stops.json': [],
+        }
+        with tempfile.TemporaryDirectory() as temp_dir:
+            data_dir = Path(temp_dir)
+            for filename, rows in records.items():
+                (data_dir / filename).write_text(json.dumps(rows), encoding='utf-8')
+            with self.assertRaises(CommandError):
+                call_command('validate_geography_data', str(data_dir), verbosity=0)
 
     def test_csv_import_exposes_requested_stops_as_unverified_demo_candidates(self):
         call_command('import_geography_csv_demo', verbosity=0)

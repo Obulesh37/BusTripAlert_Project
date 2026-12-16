@@ -4,7 +4,7 @@
 
 BusTripAlert is a Django and SQLite web platform for passengers, bus operators, and platform administrators. The implementation includes authentication, role-based dashboards, shared geography, and route-master workflows.
 
-**Current implementation:** Geography and route-management workflows are implemented. No authoritative real-world geography dataset is included or imported; geography records in the local SQLite database remain candidates unless they have complete administrator verification evidence.
+**Shared data status (2026-12-16):** A small, partial geography candidate set is bundled from ISO 3166-1 and OpenStreetMap (11 records covering India, Andhra Pradesh/Telangana, two districts/cities, two Hyderabad localities, and two Hyderabad bus-stop candidates). All geography remains unverified. Route JSON files are empty because no sufficiently sourced APSRTC/TSRTC route timetable and ordered stops were available. There are no verified bus stops or approved routes. Coverage, provenance, and limitations are documented in [backend/data/README.md](backend/data/README.md).
 
 ---
 
@@ -72,13 +72,13 @@ The versioned API is mounted under `/api/v1/`. Existing unversioned API routes r
 - State, district, city/town/village, locality/area/colony, and bus-stop models with parent validation and duplicate protection.
 - Admin geography CRUD and explicit verification with named source URLs, verification notes, and verifier identity; coordinate-bearing records require separate named GPS provenance.
 - Public geography APIs expose active, administrator-verified records only.
-- `import_geography` imports sourced CSV candidates idempotently; it never marks records verified or pickup-approved. An administrator must review and verify each hierarchy level before public use.
-- No real-world verified geography dataset is supplied. Do not treat example, test, or route-candidate names as verified service locations.
+- `validate_geography_data` and `import_geography_data` validate and import the version-controlled JSON candidates idempotently; they never mark records verified or pickup-approved. An administrator must review and verify each hierarchy level before public use.
+- Imported OpenStreetMap locations are candidate data only. Do not treat community mapping as official gazetteer, operator service, or administrator verification evidence.
 - Route candidates, ordered route stops, named verification/GPS evidence, eligibility checks, and admin approval.
 - Journey-eligible routes require at least 15 distinct verified ordered stops, at least 13 intermediates, matching endpoints, and GPS provenance for every supplied coordinate.
 - Route map previews use verified route geometry or stop coordinates; the frontend does not invent coordinates.
 - Legacy auto-approved seed routes were demoted because their route evidence and GPS provenance were not verifiable.
-- `seed_route_candidates` creates 30 draft AP-to-Hyderabad candidates without stops, coordinates, or approvals. These candidates do **not** satisfy the required 30 genuinely verified routes until authoritative data is entered and reviewed.
+- `seed_route_candidates` creates 30 draft AP-to-Hyderabad examples without sourced stops, coordinates, or approvals. They are development examples, not genuine route data. Shared `routes.json` and `route_stops.json` are currently empty; no route meets the 15-stop eligibility threshold.
 
 #### Seeding local development/demo data
 
@@ -271,19 +271,25 @@ SECRET_KEY=replace-with-a-strong-secret-key
 DEBUG=True
 ```
 
-### 4. Run migrations
+### 4. Run migrations and import shared master candidates
 
 ```powershell
 cd backend
-python manage.py makemigrations
 python manage.py migrate
-python manage.py initialize_project
+python manage.py validate_geography_data
+python manage.py import_geography_data
+python manage.py validate_route_data
+python manage.py import_route_data
+python manage.py check
 ```
 
-`initialize_project` applies migrations and loads the tracked, explicitly
-unverified geography candidates. It is repeat-safe and does not replace
-administrator verification or rejection decisions. Re-run it after each clone
-or after adding new tracked JSON/CSV master-data files.
+The imports read tracked JSON files, not `db.sqlite3`. They are repeat-safe,
+preserve administrator decisions, and leave all imported records unverified.
+The route dataset currently has no entries; imported geography is only a
+partial candidate sample and does not provide verified public bus stops.
+`initialize_project` is an optional convenience command that also imports
+separate development/demo geography; use the explicit commands above when
+you want only shared master candidates.
 
 ### 5. Create an administrator
 
@@ -311,6 +317,43 @@ cd frontend
 npm ci
 npm run dev
 ```
+
+### Fresh-clone setup (Windows PowerShell)
+
+```powershell
+git clone <repository-url>
+cd BusTripAlert_Project\backend
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+Copy-Item .env.example .env
+```
+
+Set `DEBUG=True` in `backend\.env` for local development and replace the
+placeholder `SECRET_KEY` with a locally generated value. Then:
+
+```powershell
+python manage.py migrate
+python manage.py validate_geography_data
+python manage.py import_geography_data
+python manage.py validate_route_data
+python manage.py import_route_data
+python manage.py check
+python manage.py test
+```
+
+In another terminal:
+
+```powershell
+cd BusTripAlert_Project\frontend
+npm ci
+Copy-Item .env.example .env
+npm run build
+npm run dev
+```
+
+On macOS/Linux, use `python3 -m venv .venv`, source `.venv/bin/activate`,
+`cp .env.example .env`, and otherwise run the same Django/npm commands.
 
 ---
 

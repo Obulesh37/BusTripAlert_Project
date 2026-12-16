@@ -1,1 +1,26 @@
-[]
+[
+  {
+    "id": "OSM-RELATION-14000341",
+    "name": "NTR District",
+    "state_id": "OSM-RELATION-2022095",
+    "provenance": "https://api.openstreetmap.org/api/0.6/relation/14000341/full",
+    "provenance_name": "OpenStreetMap administrative boundary relation 14000341",
+    "verification_notes": "Nominatim identifies this as NTR District in Andhra Pradesh. The source district is a candidate and must be checked against current state administrative records before verification.",
+    "source_accessed": "2026-12-16",
+    "source_license": "Open Database License (ODbL) 1.0; attribution: OpenStreetMap contributors",
+    "source_type": "OpenStreetMap",
+    "verification_status": "UNVERIFIED"
+  },
+  {
+    "id": "OSM-RELATION-7255986",
+    "name": "Hyderabad",
+    "state_id": "OSM-RELATION-3250963",
+    "provenance": "https://api.openstreetmap.org/api/0.6/relation/7255986/full",
+    "provenance_name": "OpenStreetMap administrative boundary relation 7255986",
+    "verification_notes": "Nominatim identifies this as Hyderabad state-district in Telangana. The source district is a candidate and must be checked against current state administrative records before verification.",
+    "source_accessed": "2026-12-16",
+    "source_license": "Open Database License (ODbL) 1.0; attribution: OpenStreetMap contributors",
+    "source_type": "OpenStreetMap",
+    "verification_status": "UNVERIFIED"
+  }
+]

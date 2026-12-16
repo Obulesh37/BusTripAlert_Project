@@ -24,7 +24,20 @@ Place sourced route JSON in `backend/data/routes/`:
 - `routes.json`
 - `route_stops.json`
 
-The bundled files are empty lists; no fictional route or GPS record is imported.
+Both tracked route files currently contain **0 records**. No independently
+sourced APSRTC/TSRTC route timetable or ordered bus-stop dataset was available
+to include. Consequently there are 0 route candidates, 0 candidates meeting
+the 15-stop threshold, 0 eligible routes, and 0 approved routes. The synthetic
+GTFS fixtures and generated development route examples are not genuine route
+master data and must not be used to claim route coverage.
+
+The geography sample contains two unverified OSM stop candidates in Hyderabad,
+which is not enough to construct a valid 15-stop route. Do not infer bus
+services or route stop order from city names, straight-line geography, or
+nearby stop coordinates. Add a route only when a reliable operator/agency
+source provides the service identity and ordered stops; record source,
+license, access date, and per-stop evidence. GPS and route geometry must have
+their own provenance.
 
 ## Commands
 
@@ -34,7 +47,13 @@ python manage.py validate_route_data
 python manage.py import_route_data
 ```
 
-Imports create draft candidates and never set verification or approval. Verified database records are preserved on repeat imports.
+`validate_route_data` is read-only. It checks source evidence, stable route
+IDs, geography stop references, sequence continuity, duplicates, coordinates,
+and endpoint/city consistency. It reports incomplete candidates instead of
+inventing stops. The importer runs transactionally, stores candidates as
+pending/unverified, reports created/updated/skipped/failed counts, and never
+sets verification or approval. Administrator-controlled database decisions
+are preserved on re-import.
 
 ## APIs
 

@@ -1,3 +1,4 @@
+import io
 import json
 import tempfile
 from pathlib import Path
@@ -145,6 +146,26 @@ class RouteMasterAPITests(TestCase):
         self.assertEqual(response.status_code, 200)
         ids = [item['id'] for item in response.data['data']['routes']]
         self.assertIn(route.id, ids)
+
+    def test_route_list_paginates_and_rejects_invalid_page_values(self):
+        self.client_api.force_authenticate(user=self.admin)
+        for index in range(3):
+            Route.objects.create(
+                name=f'Candidate Route {index}',
+                origin='Vijayawada',
+                destination='Hyderabad',
+            )
+        first = self.client_api.get('/api/v1/routes/?page=1&page_size=2')
+        self.assertEqual(first.status_code, 200)
+        self.assertEqual(len(first.data['data']['routes']), 2)
+        self.assertEqual(first.data['data']['pagination']['total_pages'], 2)
+
+        second = self.client_api.get('/api/v1/routes/?page=2&page_size=2')
+        self.assertEqual(second.status_code, 200)
+        self.assertEqual(len(second.data['data']['routes']), 1)
+
+        invalid = self.client_api.get('/api/v1/routes/?page=0')
+        self.assertEqual(invalid.status_code, 400)
 
     def test_approval_rejects_route_without_verified_stops(self):
         route = Route.objects.create(
@@ -326,9 +347,12 @@ class RouteMasterAPITests(TestCase):
         self.assertFalse(eligibility['eligible'])
         self.assertIn('Origin and destination must be different.', eligibility['reasons'])
 
-    def test_route_json_validation_rejects_too_few_stops(self):
+    def test_route_json_validation_reports_too_few_stops_as_incomplete_candidate(self):
         with tempfile.TemporaryDirectory() as temp_dir:
-            data_dir = Path(temp_dir)
+            data_dir = Path(temp_dir) / 'routes'
+            geography_dir = Path(temp_dir) / 'geography'
+            data_dir.mkdir()
+            geography_dir.mkdir()
             routes = [{
                 'unique_identifier': 'TEST-ROUTE',
                 'name': 'Test Route',
@@ -337,16 +361,94 @@ class RouteMasterAPITests(TestCase):
                 'provenance': 'https://example.test/route',
                 'provenance_name': 'Test Source',
                 'verification_notes': 'Test evidence.',
+                'source_accessed': '2026-12-16',
+                'source_license': 'Test license',
             }]
             route_stops = [{
                 'route_unique_identifier': 'TEST-ROUTE',
                 'geography_stop_code': f'TEST-{index}',
                 'sequence': index,
+                'provenance': 'https://example.test/route-stop',
+                'provenance_name': 'Test Source',
+                'verification_notes': 'Test evidence.',
+                'source_accessed': '2026-12-16',
+                'source_license': 'Test license',
             } for index in range(1, 15)]
+            bus_stops = [{
+                'id': f'TEST-{index}',
+                'code': f'TEST-{index}',
+                'city_id': 'ORIGIN-CITY' if index == 1 else 'DESTINATION-CITY' if index == 14 else 'ORIGIN-CITY',
+            } for index in range(1, 15)]
+            cities = [
+                {'id': 'ORIGIN-CITY', 'name': 'Origin'},
+                {'id': 'DESTINATION-CITY', 'name': 'Destination'},
+            ]
             (data_dir / 'routes.json').write_text(json.dumps(routes), encoding='utf-8')
             (data_dir / 'route_stops.json').write_text(json.dumps(route_stops), encoding='utf-8')
-            with self.assertRaises(CommandError):
-                call_command('validate_route_data', str(data_dir), verbosity=0)
+            (geography_dir / 'bus_stops.json').write_text(json.dumps(bus_stops), encoding='utf-8')
+            (geography_dir / 'cities.json').write_text(json.dumps(cities), encoding='utf-8')
+            (geography_dir / 'towns.json').write_text('[]', encoding='utf-8')
+            (geography_dir / 'villages.json').write_text('[]', encoding='utf-8')
+            output = io.StringIO()
+            call_command(
+                'validate_route_data',
+                str(data_dir),
+                '--geography-path',
+                str(geography_dir),
+                stdout=output,
+                verbosity=0,
+            )
+            self.assertIn('0 candidates meet the stop-count threshold', output.getvalue())
+            self.assertIn('remain importable as unapproved records', output.getvalue())
+
+    def test_incomplete_candidate_without_stops_validates_as_unapproved_candidate(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            data_dir = Path(temp_dir)
+            route = {
+                'unique_identifier': 'UNROUTED-CANDIDATE',
+                'name': 'Unrouted candidate',
+                'origin': 'Vijayawada',
+                'destination': 'Hyderabad',
+                'provenance': 'https://example.test/route',
+                'provenance_name': 'Test Source',
+                'verification_notes': 'Candidate requires a genuine source route.',
+                'source_accessed': '2026-12-16',
+                'source_license': 'Test license',
+            }
+            (data_dir / 'routes.json').write_text(json.dumps([route]), encoding='utf-8')
+            (data_dir / 'route_stops.json').write_text('[]', encoding='utf-8')
+            output = io.StringIO()
+            call_command('validate_route_data', str(data_dir), stdout=output, verbosity=0)
+            self.assertIn('0 candidates meet the stop-count threshold', output.getvalue())
+            self.assertIn('remain importable as unapproved records', output.getvalue())
+
+    def test_route_import_is_repeatable_and_never_approves_candidate(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            data_dir = Path(temp_dir)
+            route = {
+                'unique_identifier': 'UNROUTED-IMPORT',
+                'name': 'Imported candidate',
+                'origin': 'Vijayawada',
+                'destination': 'Hyderabad',
+                'provenance': 'https://example.test/route',
+                'provenance_name': 'Test Source',
+                'verification_notes': 'Requires independent source review.',
+                'source_accessed': '2026-12-16',
+                'source_license': 'Test license',
+            }
+            (data_dir / 'routes.json').write_text(json.dumps([route]), encoding='utf-8')
+            (data_dir / 'route_stops.json').write_text('[]', encoding='utf-8')
+            call_command('import_route_data', str(data_dir), verbosity=0)
+            imported = Route.objects.get(unique_identifier='UNROUTED-IMPORT')
+            self.assertEqual(imported.approval_status, Route.ApprovalStatus.PENDING)
+            self.assertFalse(imported.verified_by_id)
+            call_command('import_route_data', str(data_dir), verbosity=0)
+            self.assertEqual(
+                Route.objects.filter(unique_identifier='UNROUTED-IMPORT').count(),
+                1,
+            )
+            imported.refresh_from_db()
+            self.assertEqual(imported.approval_status, Route.ApprovalStatus.PENDING)
 
     def test_route_submit_and_admin_reject_workflows(self):
         route = self.create_eligible_route()

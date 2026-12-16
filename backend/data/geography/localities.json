@@ -1,1 +1,28 @@
-[]
+[
+  {
+    "id": "IN-TS-HYD-LOCALITY-GAGAN-MAHAL",
+    "name": "Gagan Mahal",
+    "city_id": "OSM-RELATION-7868535",
+    "kind": "NEIGHBORHOOD",
+    "provenance": "https://nominatim.openstreetmap.org/search?q=bus%20stop%20Hyderabad%20Telangana%20India&format=jsonv2&addressdetails=1&limit=10",
+    "provenance_name": "OpenStreetMap Nominatim address result for node 3991742176",
+    "verification_notes": "Gagan Mahal appears as the neighbourhood address of the sourced bus-station node. This stable dataset ID is local (not an OSM feature ID); the locality is a candidate derived from that address and requires independent verification.",
+    "source_accessed": "2026-12-16",
+    "source_license": "Open Database License (ODbL) 1.0; attribution: OpenStreetMap contributors",
+    "source_type": "OpenStreetMap",
+    "verification_status": "UNVERIFIED"
+  },
+  {
+    "id": "IN-TS-HYD-LOCALITY-HYDERGUDA",
+    "name": "Hyderguda",
+    "city_id": "OSM-RELATION-7868535",
+    "kind": "NEIGHBORHOOD",
+    "provenance": "https://nominatim.openstreetmap.org/search?q=bus%20stop%20Hyderabad%20Telangana%20India&format=jsonv2&addressdetails=1&limit=10",
+    "provenance_name": "OpenStreetMap Nominatim address result for node 1447172211",
+    "verification_notes": "Hyderguda appears as the suburb address of the sourced bus-station node. This stable dataset ID is local (not an OSM feature ID); the locality is a candidate derived from that address and requires independent verification.",
+    "source_accessed": "2026-12-16",
+    "source_license": "Open Database License (ODbL) 1.0; attribution: OpenStreetMap contributors",
+    "source_type": "OpenStreetMap",
+    "verification_status": "UNVERIFIED"
+  }
+]

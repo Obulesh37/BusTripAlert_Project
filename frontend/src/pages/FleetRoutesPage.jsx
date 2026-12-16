@@ -9,6 +9,7 @@ export default function FleetRoutesPage() {
   const [buses, setBuses] = useState([]);
   const [routes, setRoutes] = useState([]);
   const [schedules, setSchedules] = useState([]);
+  const [fleets, setFleets] = useState([]);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [loading, setLoading] = useState(true);
@@ -18,7 +19,11 @@ export default function FleetRoutesPage() {
     name: '',
     bus_type: 'NON_AC',
     total_seats: 40,
+    status: 'ACTIVE',
+    route: '',
   });
+  const [fleet, setFleet] = useState({ name: '', description: '', status: 'ACTIVE' });
+  const [fleetAssignment, setFleetAssignment] = useState({ fleet: '', bus: '' });
   const [route, setRoute] = useState({
     name: '',
     distance_km: '',
@@ -39,14 +44,16 @@ export default function FleetRoutesPage() {
     setLoading(true);
     setError('');
     try {
-      const [busResponse, routeResponse, scheduleResponse] = await Promise.all([
+      const [busResponse, routeResponse, scheduleResponse, fleetResponse] = await Promise.all([
         fleetApi.list(),
         routeApi.list(),
         routeApi.listSchedules(),
+        fleetApi.listFleets(),
       ]);
       setBuses(busResponse.data?.data?.buses || []);
       setRoutes(routeResponse.data?.data?.routes || []);
       setSchedules(scheduleResponse.data?.data?.schedules || []);
+      setFleets(fleetResponse.data?.data?.fleets || []);
     } catch (err) {
       setError(extractApiErrorMessage(err, 'Could not load fleet and route data.'));
     } finally {
@@ -61,12 +68,62 @@ export default function FleetRoutesPage() {
     setError('');
     setMessage('');
     try {
-      await fleetApi.create({ ...bus, total_seats: Number(bus.total_seats), seat_layout: {}, amenities: [] });
+      await fleetApi.create({
+        ...bus,
+        total_seats: Number(bus.total_seats),
+        route: bus.route ? Number(bus.route) : null,
+        seat_layout: {},
+        amenities: [],
+      });
       setMessage('Bus created successfully.');
-      setBus({ registration_number: '', name: '', bus_type: 'NON_AC', total_seats: 40 });
+      setBus({ registration_number: '', name: '', bus_type: 'NON_AC', total_seats: 40, status: 'ACTIVE', route: '' });
       await load();
     } catch (err) {
       setError(extractApiErrorMessage(err, 'Could not create bus.'));
+    }
+  };
+
+  const createFleet = async (event) => {
+    event.preventDefault();
+    setError('');
+    setMessage('');
+    try {
+      await fleetApi.createFleet(fleet);
+      setMessage('Fleet created successfully.');
+      setFleet({ name: '', description: '', status: 'ACTIVE' });
+      await load();
+    } catch (err) {
+      setError(extractApiErrorMessage(err, 'Could not create fleet.'));
+    }
+  };
+
+  const assignBusToFleet = async (event) => {
+    event.preventDefault();
+    setError('');
+    setMessage('');
+    if (!fleetAssignment.fleet || !fleetAssignment.bus) {
+      setError('Select both a fleet and a bus.');
+      return;
+    }
+    try {
+      await fleetApi.assignBus(Number(fleetAssignment.fleet), Number(fleetAssignment.bus));
+      setMessage('Bus assigned to fleet successfully.');
+      setFleetAssignment({ fleet: '', bus: '' });
+      await load();
+    } catch (err) {
+      setError(extractApiErrorMessage(err, 'Could not assign bus to fleet.'));
+    }
+  };
+
+  const deactivateBus = async (busId) => {
+    setError('');
+    setMessage('');
+    try {
+      await fleetApi.update(busId, { status: 'RETIRED', is_active: false });
+      setMessage('Bus retired successfully.');
+      await load();
+    } catch (err) {
+      setError(extractApiErrorMessage(err, 'Could not deactivate bus.'));
     }
   };
 
@@ -140,6 +197,22 @@ export default function FleetRoutesPage() {
                 <div className="col-md-6"><input className="form-control" placeholder="Bus name" value={bus.name} onChange={(e) => setBus({ ...bus, name: e.target.value })} required /></div>
                 <div className="col-md-6"><select className="form-select" value={bus.bus_type} onChange={(e) => setBus({ ...bus, bus_type: e.target.value })}><option value="NON_AC">Non AC</option><option value="AC">AC</option><option value="SLEEPER">Sleeper</option><option value="SEMI_SLEEPER">Semi-Sleeper</option><option value="MINI">Mini Bus</option></select></div>
                 <div className="col-md-6"><input className="form-control" type="number" min="1" value={bus.total_seats} onChange={(e) => setBus({ ...bus, total_seats: e.target.value })} required /></div>
+                <div className="col-md-6">
+                  <select className="form-select" value={bus.status} onChange={(e) => setBus({ ...bus, status: e.target.value })}>
+                    <option value="ACTIVE">Active</option>
+                    <option value="INACTIVE">Inactive</option>
+                    <option value="MAINTENANCE">Maintenance</option>
+                    <option value="UNAVAILABLE">Unavailable</option>
+                  </select>
+                </div>
+                <div className="col-md-6">
+                  <select className="form-select" value={bus.route} onChange={(e) => setBus({ ...bus, route: e.target.value })}>
+                    <option value="">No route assigned</option>
+                    {routes.filter((item) => item.approval_status === 'APPROVED' && item.eligibility?.eligible).map((item) => (
+                      <option value={item.id} key={item.id}>{item.name}</option>
+                    ))}
+                  </select>
+                </div>
                 <div className="col-12"><button className="btn btn-bta-primary" type="submit">Create Bus</button></div>
               </form>
             </div>
@@ -175,6 +248,48 @@ export default function FleetRoutesPage() {
       )}
 
       {user?.role === 'OPERATOR' && (
+        <div className="row g-4 mb-4">
+          <div className="col-lg-6">
+            <div className="bta-card p-4">
+              <h2 className="h5 fw-bold">Create Fleet</h2>
+              <form onSubmit={createFleet} className="row g-3">
+                <div className="col-md-6"><input className="form-control" placeholder="Fleet name" value={fleet.name} onChange={(e) => setFleet({ ...fleet, name: e.target.value })} required /></div>
+                <div className="col-md-6">
+                  <select className="form-select" value={fleet.status} onChange={(e) => setFleet({ ...fleet, status: e.target.value })}>
+                    <option value="ACTIVE">Active</option>
+                    <option value="INACTIVE">Inactive</option>
+                    <option value="MAINTENANCE">Maintenance</option>
+                  </select>
+                </div>
+                <div className="col-12"><input className="form-control" placeholder="Description (optional)" value={fleet.description} onChange={(e) => setFleet({ ...fleet, description: e.target.value })} /></div>
+                <div className="col-12"><button className="btn btn-bta-primary" type="submit">Create Fleet</button></div>
+              </form>
+            </div>
+          </div>
+          <div className="col-lg-6">
+            <div className="bta-card p-4">
+              <h2 className="h5 fw-bold">Assign Bus to Fleet</h2>
+              <form onSubmit={assignBusToFleet} className="row g-3">
+                <div className="col-md-6">
+                  <select className="form-select" value={fleetAssignment.fleet} onChange={(e) => setFleetAssignment({ ...fleetAssignment, fleet: e.target.value })} required>
+                    <option value="">Select fleet</option>
+                    {fleets.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}
+                  </select>
+                </div>
+                <div className="col-md-6">
+                  <select className="form-select" value={fleetAssignment.bus} onChange={(e) => setFleetAssignment({ ...fleetAssignment, bus: e.target.value })} required>
+                    <option value="">Select bus</option>
+                    {buses.map((item) => <option value={item.id} key={item.id}>{item.registration_number}</option>)}
+                  </select>
+                </div>
+                <div className="col-12"><button className="btn btn-bta-primary" type="submit">Assign Bus</button></div>
+              </form>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {user?.role === 'OPERATOR' && (
         <div className="bta-card p-4 mb-4">
           <h2 className="h5 fw-bold">Create Trip Schedule</h2>
           <form onSubmit={createSchedule} className="row g-3">
@@ -202,7 +317,20 @@ export default function FleetRoutesPage() {
         <div className="col-lg-6">
           <div className="bta-card p-4">
             <h2 className="h5 fw-bold">Buses ({buses.length})</h2>
-            {buses.map((item) => <div className="border-bottom py-2" key={item.id}><strong>{item.registration_number}</strong> - {item.name} ({item.total_seats} seats) <span className="badge text-bg-secondary">{item.status}</span></div>)}
+            {buses.map((item) => (
+              <div className="border-bottom py-2 d-flex justify-content-between align-items-center gap-2" key={item.id}>
+                <div>
+                  <strong>{item.registration_number}</strong> - {item.name} ({item.total_seats} seats)
+                  <div className="small text-muted">{item.route_name || 'No route assigned'}</div>
+                </div>
+                <div className="d-flex align-items-center gap-2">
+                  <span className="badge text-bg-secondary">{item.status}</span>
+                  {user?.role === 'OPERATOR' && item.status !== 'RETIRED' && (
+                    <button type="button" className="btn btn-sm btn-outline-danger" onClick={() => deactivateBus(item.id)}>Retire</button>
+                  )}
+                </div>
+              </div>
+            ))}
             {buses.length === 0 && <p className="text-muted mb-0">No buses registered.</p>}
           </div>
         </div>
@@ -211,6 +339,19 @@ export default function FleetRoutesPage() {
             <h2 className="h5 fw-bold">Routes ({routes.length})</h2>
             {routes.map((item) => <div className="border-bottom py-2" key={item.id}><strong>{item.name}</strong>: {item.origin} - {item.destination} ({item.distance_km} km)</div>)}
             {routes.length === 0 && <p className="text-muted mb-0">No routes registered.</p>}
+          </div>
+        </div>
+        <div className="col-12">
+          <div className="bta-card p-4">
+            <h2 className="h5 fw-bold">Fleets ({fleets.length})</h2>
+            {fleets.map((item) => (
+              <div className="border-bottom py-2" key={item.id}>
+                <strong>{item.name}</strong> - {item.description || 'No description'}
+                <span className="badge text-bg-secondary ms-2">{item.status}</span>
+                <div className="small text-muted">{item.buses?.length || 0} assigned buses</div>
+              </div>
+            ))}
+            {fleets.length === 0 && <p className="text-muted mb-0">No fleets registered.</p>}
           </div>
         </div>
         <div className="col-12">

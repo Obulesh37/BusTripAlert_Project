@@ -26,7 +26,21 @@ Place sourced JSON in `backend/data/geography/`:
 - `localities.json`
 - `bus_stops.json`
 
-The bundled files are empty lists; no fictional geography is imported.
+The tracked candidate files currently contain 1 country, 2 states, 2
+districts, 2 cities, 2 localities, and 2 bus stops. Coverage is limited to
+Hyderabad and Vijayawada; towns and villages are empty. This is not complete
+statewide coverage. The names and stop points are sourced from ISO 3166-1 and
+OpenStreetMap (ODbL), with source IDs, per-record source links, licenses,
+retrieval dates, and coordinate provenance recorded in each JSON record.
+OSM is community-maintained; the points remain unverified candidates and one
+OSM stop contains a `fixme=precise tag`. See [the data README](../backend/data/README.md)
+for counts, attribution, limitations, and the per-record source details.
+
+Parent relationships use stable JSON IDs, not Django primary keys. Records
+include explicit `UNVERIFIED` status, source-access dates, and license details.
+Unknown coordinates remain null. No real-world record is considered public
+master data until an administrator checks the source, confirms its parent
+hierarchy, and records verification evidence in Django.
 
 ## Commands
 
@@ -36,7 +50,10 @@ python manage.py validate_geography_data
 python manage.py import_geography_data
 ```
 
-Imports are repeat-safe and do not overwrite administrator verification decisions.
+Validation is read-only and checks source evidence, IDs, duplicate records,
+parent references, and coordinate ranges. Imports run transactionally and
+repeat-safely; they skip administrator-controlled decisions and do not set
+verification or pickup-approval flags.
 
 ## APIs
 
@@ -58,6 +75,10 @@ Only authenticated administrators may create, update, verify, or reject records 
 For UI demonstration only, `python manage.py seed_geography_demo` creates 15 visibly synthetic records in each geography category. The isolated `GET /api/v1/geography/demo/` endpoint returns these unverified records and does not change verified public lists or booking choices.
 
 The bundled `backend/data/geography/geography_telangan_andhra_pradesh.csv` is also explicitly demo-only data. Import it with `python manage.py import_geography_csv_demo`. Its `source_type` is retained on every geography model, and its bus stops are available as unverified candidates in the `csv_stops` collection returned by the demo endpoint. They are excluded from public verified geography and approved pickup APIs; their blank coordinates remain blank.
+
+The shared JSON set currently contains **0 verified bus stops**. Its two OSM
+bus-stop records are not approved pickup points. The demo CSV is not an
+authoritative substitute for verified shared data.
 
 Authenticated users may save a selection of two such CSV candidates with:
 
