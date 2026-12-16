@@ -17,6 +17,9 @@ import FleetRoutesPage from './pages/FleetRoutesPage';
 import GeographyPage from './pages/GeographyPage';
 import RouteMasterPage from './pages/RouteMasterPage';
 import GeographyAdminPage from './pages/GeographyAdminPage';
+import JourneyManagementPage from './pages/JourneyManagementPage';
+import JourneySearchPage from './pages/JourneySearchPage';
+import JourneyDetailsPage from './pages/JourneyDetailsPage';
 
 export default function App() {
   return (
@@ -33,6 +36,8 @@ export default function App() {
               element={<RegisterPage defaultMode="OPERATOR" />}
             />
             <Route path="/demo-login" element={<DemoLoginPage />} />
+            <Route path="/journeys" element={<JourneySearchPage />} />
+            <Route path="/journeys/:id" element={<JourneyDetailsPage />} />
             <Route path="/geography" element={<GeographyPage />} />
             <Route path="/routes" element={<RouteMasterPage />} />
             <Route
@@ -58,6 +63,14 @@ export default function App() {
               element={
                 <ProtectedRoute allowedRoles={['OPERATOR']}>
                   <OperatorDashboard />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/dashboard/operator/journeys"
+              element={
+                <ProtectedRoute allowedRoles={['OPERATOR']}>
+                  <JourneyManagementPage />
                 </ProtectedRoute>
               }
             />

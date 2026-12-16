@@ -233,6 +233,19 @@ export const routeApi = {
   removeSchedule: (id) => apiClient.delete(`/api/v1/routes/schedules/${id}/`),
 };
 
+export const customerJourneyApi = {
+  search: (params) => apiClient.get('/api/v1/journeys/search/', { params }),
+  detail: (id) => apiClient.get(`/api/v1/journeys/${id}/`),
+  stops: (id) => apiClient.get(`/api/v1/journeys/${id}/stops/`),
+};
+
+export const journeyApi = {
+  list: () => apiClient.get('/api/v1/operator/journeys/'),
+  detail: (id) => apiClient.get(`/api/v1/operator/journeys/${id}/`),
+  create: (payload) => apiClient.post('/api/v1/operator/journeys/', payload),
+  update: (id, payload) => apiClient.patch(`/api/v1/operator/journeys/${id}/`, payload),
+};
+
 export const geographyApi = {
   demo: () => apiClient.get('/api/v1/geography/demo/'),
   adminList: () => apiClient.get('/api/v1/geography/admin/'),
@@ -252,13 +265,14 @@ export const geographyApi = {
     apiClient.get('/api/v1/geography/locations/', {
       params: { ...(search ? { search } : {}), ...(city ? { city } : {}), page },
     }),
-  stops: (search = '', city = '', page = 1, locality = '') =>
+  stops: (search = '', city = '', page = 1, locality = '', pageSize = 200) =>
     apiClient.get('/api/v1/geography/stops/', {
       params: {
         ...(search ? { search } : {}),
         ...(city ? { city } : {}),
         ...(locality ? { locality } : {}),
         page,
+        page_size: pageSize,
       },
     }),
   search: (q) =>

@@ -10,6 +10,12 @@ from django.contrib import admin
 from django.urls import include, path
 
 from config.views import HealthCheckAPIView
+from apps.routes.api_views import ScheduleDetailAPIView, ScheduleListCreateAPIView
+from apps.routes.customer_api_views import (
+    CustomerJourneyDetailAPIView,
+    CustomerJourneySearchAPIView,
+    CustomerJourneyStopsAPIView,
+)
 
 urlpatterns = [
     path('admin/', admin.site.urls),
@@ -21,6 +27,11 @@ urlpatterns = [
     path('api/v1/operators/', include('apps.operators.api_urls')),
     path('api/v1/buses/', include('apps.buses.urls', namespace='buses_api_v1')),
     path('api/v1/routes/', include('apps.routes.urls', namespace='routes_api_v1')),
+    path('api/v1/journeys/search/', CustomerJourneySearchAPIView.as_view(), name='journey_search'),
+    path('api/v1/journeys/<int:pk>/stops/', CustomerJourneyStopsAPIView.as_view(), name='journey_stops'),
+    path('api/v1/journeys/<int:pk>/', CustomerJourneyDetailAPIView.as_view(), name='journey_detail'),
+    path('api/v1/operator/journeys/', ScheduleListCreateAPIView.as_view(), name='operator_journey_list'),
+    path('api/v1/operator/journeys/<int:pk>/', ScheduleDetailAPIView.as_view(), name='operator_journey_detail'),
     path('api/v1/geography/', include('apps.geography.urls', namespace='geography_api_v1')),
     path('api/v1/bookings/', include('apps.bookings.urls', namespace='bookings_api_v1')),
     path('api/v1/demo/', include('apps.demo.api_urls')),

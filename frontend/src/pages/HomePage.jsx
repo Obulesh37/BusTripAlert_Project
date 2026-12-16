@@ -21,6 +21,9 @@ export default function HomePage() {
           React + Vite client integrated with Django REST Framework, JWT Authentication, CORS, and SQLite.
         </p>
         <div className="d-flex flex-wrap gap-2">
+          <Link to="/journeys" className="btn btn-outline-light">
+            Find a Bus
+          </Link>
           <Link to="/login" className="btn btn-bta-accent">
             Sign In
           </Link>

@@ -29,6 +29,9 @@ export default function Navbar() {
         <div className="d-flex align-items-center gap-2 flex-wrap">
           {isAuthenticated && user ? (
             <>
+              <Link className="btn btn-sm btn-outline-light" to="/journeys">
+                Find Buses
+              </Link>
               <Link
                 className="btn btn-sm btn-outline-light"
                 to={getDashboardPathForRole(user.role)}
@@ -38,6 +41,11 @@ export default function Navbar() {
               {(user.role === 'OPERATOR' || user.role === 'ADMIN') && (
                 <Link className="btn btn-sm btn-outline-light" to="/fleet-routes">
                   Fleet & Routes
+                </Link>
+              )}
+              {user.role === 'OPERATOR' && (
+                <Link className="btn btn-sm btn-outline-light" to="/dashboard/operator/journeys">
+                  Journeys
                 </Link>
               )}
               <Link className="btn btn-sm btn-outline-light" to="/profile">
@@ -67,6 +75,9 @@ export default function Navbar() {
             </>
           ) : (
             <>
+              <Link className="btn btn-sm btn-outline-light" to="/journeys">
+                Find Buses
+              </Link>
               <Link className="btn btn-sm btn-outline-light" to="/geography">
                 Geography
               </Link>

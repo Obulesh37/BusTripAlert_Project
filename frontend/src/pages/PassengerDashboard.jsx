@@ -28,6 +28,15 @@ export default function PassengerDashboard() {
       <div className="row g-3 mb-4">
         <div className="col-md-4">
           <div className="bta-card p-3 h-100">
+            <div className="small text-muted">Bus discovery</div>
+            <div className="h5 fw-bold">Find a journey</div>
+            <Link to="/journeys" className="btn btn-sm btn-bta-primary mt-1">
+              Search Buses
+            </Link>
+          </div>
+        </div>
+        <div className="col-md-4">
+          <div className="bta-card p-3 h-100">
             <div className="small text-muted">Role</div>
             <div className="h5 fw-bold">{user?.role}</div>
           </div>

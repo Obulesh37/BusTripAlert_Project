@@ -335,6 +335,20 @@ class TripSchedule(models.Model):
     operator = models.ForeignKey(OperatorProfile, on_delete=models.CASCADE, related_name='schedules')
     route = models.ForeignKey(Route, on_delete=models.PROTECT, related_name='schedules')
     bus = models.ForeignKey(Bus, on_delete=models.PROTECT, related_name='schedules')
+    boarding_stop = models.ForeignKey(
+        RouteStop,
+        on_delete=models.PROTECT,
+        related_name='boarding_schedules',
+        null=True,
+        blank=True,
+    )
+    destination_stop = models.ForeignKey(
+        RouteStop,
+        on_delete=models.PROTECT,
+        related_name='destination_schedules',
+        null=True,
+        blank=True,
+    )
     departure_at = models.DateTimeField()
     arrival_at = models.DateTimeField()
     fare = models.DecimalField(max_digits=8, decimal_places=2, validators=[MinValueValidator(0)])
@@ -347,6 +361,10 @@ class TripSchedule(models.Model):
         ordering = ['departure_at']
         constraints = [
             models.CheckConstraint(condition=models.Q(arrival_at__gt=models.F('departure_at')), name='chk_trip_arrival_after_departure'),
+            models.UniqueConstraint(
+                fields=['bus', 'route', 'boarding_stop', 'destination_stop', 'departure_at'],
+                name='uniq_bus_route_section_departure',
+            ),
         ]
 
     def clean(self):

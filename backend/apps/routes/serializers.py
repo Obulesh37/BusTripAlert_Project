@@ -361,6 +361,8 @@ class RouteSerializer(serializers.ModelSerializer):
 class TripScheduleSerializer(serializers.ModelSerializer):
     route_name = serializers.CharField(source='route.name', read_only=True)
     bus_name = serializers.CharField(source='bus.name', read_only=True)
+    boarding_stop_name = serializers.CharField(source='boarding_stop.name', read_only=True, allow_null=True)
+    destination_stop_name = serializers.CharField(source='destination_stop.name', read_only=True, allow_null=True)
 
     class Meta:
         model = TripSchedule
@@ -371,6 +373,10 @@ class TripScheduleSerializer(serializers.ModelSerializer):
             'bus',
             'route_name',
             'bus_name',
+            'boarding_stop',
+            'boarding_stop_name',
+            'destination_stop',
+            'destination_stop_name',
             'departure_at',
             'arrival_at',
             'fare',
@@ -378,13 +384,22 @@ class TripScheduleSerializer(serializers.ModelSerializer):
             'created_at',
             'updated_at',
         )
-        read_only_fields = ('id', 'operator', 'route_name', 'bus_name', 'created_at', 'updated_at')
+        read_only_fields = (
+            'id', 'operator', 'route_name', 'bus_name',
+            'boarding_stop_name', 'destination_stop_name',
+            'created_at', 'updated_at',
+        )
 
     def validate(self, attrs):
         departure = attrs.get('departure_at', getattr(self.instance, 'departure_at', None))
         arrival = attrs.get('arrival_at', getattr(self.instance, 'arrival_at', None))
         route = attrs.get('route', getattr(self.instance, 'route', None))
         bus = attrs.get('bus', getattr(self.instance, 'bus', None))
+        boarding_stop = attrs.get('boarding_stop', getattr(self.instance, 'boarding_stop', None))
+        destination_stop = attrs.get(
+            'destination_stop',
+            getattr(self.instance, 'destination_stop', None),
+        )
         if not departure or not arrival:
             raise serializers.ValidationError({'departure_at': 'Departure and arrival times are required.'})
         if arrival <= departure:
@@ -395,12 +410,50 @@ class TripScheduleSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError({'bus': 'Bus must belong to the route operator.'})
         if route and not route.is_active:
             raise serializers.ValidationError({'route': 'Inactive routes cannot be scheduled.'})
+        if route:
+            if route.approval_status != Route.ApprovalStatus.APPROVED:
+                raise serializers.ValidationError({'route': 'Only approved routes can be scheduled.'})
+            eligibility = route.eligibility()
+            if not eligibility['eligible']:
+                raise serializers.ValidationError({
+                    'route': 'Route must be eligible and contain at least 15 verified ordered stops.'
+                })
         if bus and (not bus.is_active or bus.status != bus.Status.ACTIVE):
             raise serializers.ValidationError({'bus': 'Only active buses can be scheduled.'})
+        if route and (boarding_stop is None or destination_stop is None):
+            raise serializers.ValidationError({
+                'boarding_stop': 'Select a boarding stop.',
+                'destination_stop': 'Select a destination stop.',
+            })
+        if boarding_stop and destination_stop:
+            if boarding_stop.route_id != route.id:
+                raise serializers.ValidationError({'boarding_stop': 'Boarding stop must belong to the selected route.'})
+            if destination_stop.route_id != route.id:
+                raise serializers.ValidationError({'destination_stop': 'Destination stop must belong to the selected route.'})
+            if not boarding_stop.is_active:
+                raise serializers.ValidationError({'boarding_stop': 'Boarding stop must be active.'})
+            if not destination_stop.is_active:
+                raise serializers.ValidationError({'destination_stop': 'Destination stop must be active.'})
+            if destination_stop.sequence <= boarding_stop.sequence:
+                raise serializers.ValidationError({
+                    'destination_stop': 'Destination stop must occur after the boarding stop in route order.'
+                })
         if getattr(self, 'context', {}).get('operator') and route:
             operator = self.context['operator']
             if route.operator_id != operator.id:
                 raise serializers.ValidationError({'route': 'Route must belong to your operator account.'})
             if bus and bus.operator_id != operator.id:
                 raise serializers.ValidationError({'bus': 'Bus must belong to your operator account.'})
+        if bus and departure and arrival:
+            overlaps = TripSchedule.objects.filter(
+                bus=bus,
+                departure_at__lt=arrival,
+                arrival_at__gt=departure,
+            ).exclude(status=TripSchedule.Status.CANCELLED)
+            if self.instance:
+                overlaps = overlaps.exclude(pk=self.instance.pk)
+            if overlaps.exists():
+                raise serializers.ValidationError({
+                    'departure_at': 'This bus already has a journey scheduled during the selected time.'
+                })
         return attrs

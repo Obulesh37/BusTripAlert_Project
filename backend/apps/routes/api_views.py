@@ -404,6 +404,8 @@ class ScheduleListCreateAPIView(APIView):
         return [IsAuthenticated(), IsOperator(), IsApprovedOperator()]
 
     def get(self, request):
+        if not request.user.is_admin_role and not request.user.is_operator:
+            return api_error('Operator or admin access is required.', status_code=403)
         if request.user.is_admin_role:
             schedules = TripSchedule.objects.select_related('operator', 'route', 'bus').all()
         elif request.user.is_operator:
@@ -435,6 +437,11 @@ class ScheduleListCreateAPIView(APIView):
 
 class ScheduleDetailAPIView(APIView):
     permission_classes = [IsAuthenticated]
+
+    def get_permissions(self):
+        if self.request.method in ('PATCH', 'PUT', 'DELETE') and not self.request.user.is_admin_role:
+            return [IsAuthenticated(), IsOperator(), IsApprovedOperator()]
+        return super().get_permissions()
 
     def _get_schedule(self, request, pk):
         schedule = TripSchedule.objects.select_related('operator', 'route', 'bus').filter(pk=pk).first()
