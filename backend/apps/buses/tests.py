@@ -186,3 +186,74 @@ class BusAPITests(TestCase):
         )
         self.assertEqual(response.status_code, 400)
         self.assertFalse(fleet.buses.filter(pk=bus.pk).exists())
+
+    def test_pending_operator_cannot_modify_bus_or_fleet(self):
+        pending_user = User.objects.create_user(
+            email='pending.fleet@example.com',
+            password='FleetPass!2026',
+            role=User.Role.OPERATOR,
+        )
+        pending_profile = OperatorProfile.objects.create(
+            user=pending_user,
+            company_name='Pending Fleet Operator',
+            license_number='FLEET-PENDING-1',
+            approval_status=OperatorProfile.ApprovalStatus.PENDING,
+        )
+        bus = Bus.objects.create(
+            operator=pending_profile,
+            registration_number='TS-PENDING-1',
+            name='Pending Bus',
+            total_seats=30,
+        )
+        fleet = Fleet.objects.create(
+            operator=pending_profile,
+            name='Pending Fleet',
+        )
+        self.client_api.force_authenticate(user=pending_user)
+
+        bus_update = self.client_api.patch(
+            f'/api/v1/buses/{bus.id}/',
+            {'name': 'Changed Bus'},
+            format='json',
+        )
+        bus_delete = self.client_api.delete(f'/api/v1/buses/{bus.id}/')
+        fleet_update = self.client_api.patch(
+            f'/api/v1/buses/fleets/{fleet.id}/',
+            {'name': 'Changed Fleet'},
+            format='json',
+        )
+        fleet_delete = self.client_api.delete(f'/api/v1/buses/fleets/{fleet.id}/')
+
+        self.assertEqual(bus_update.status_code, 403)
+        self.assertEqual(bus_delete.status_code, 403)
+        self.assertEqual(fleet_update.status_code, 403)
+        self.assertEqual(fleet_delete.status_code, 403)
+        bus.refresh_from_db()
+        fleet.refresh_from_db()
+        self.assertEqual(bus.name, 'Pending Bus')
+        self.assertTrue(bus.is_active)
+        self.assertEqual(fleet.name, 'Pending Fleet')
+        self.assertTrue(fleet.is_active)
+
+        admin = User.objects.create_user(
+            email='fleet.admin@example.com',
+            password='FleetPass!2026',
+            role=User.Role.ADMIN,
+        )
+        self.client_api.force_authenticate(user=admin)
+        self.assertEqual(
+            self.client_api.patch(
+                f'/api/v1/buses/{bus.id}/',
+                {'name': 'Admin Updated Bus'},
+                format='json',
+            ).status_code,
+            200,
+        )
+        self.assertEqual(
+            self.client_api.patch(
+                f'/api/v1/buses/fleets/{fleet.id}/',
+                {'name': 'Admin Updated Fleet'},
+                format='json',
+            ).status_code,
+            200,
+        )

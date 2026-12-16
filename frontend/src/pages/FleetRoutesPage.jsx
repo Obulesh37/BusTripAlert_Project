@@ -9,6 +9,7 @@ export default function FleetRoutesPage() {
   const [buses, setBuses] = useState([]);
   const [routes, setRoutes] = useState([]);
   const [schedules, setSchedules] = useState([]);
+  const [schedulePagination, setSchedulePagination] = useState(null);
   const [fleets, setFleets] = useState([]);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
@@ -40,19 +41,20 @@ export default function FleetRoutesPage() {
   const [destinationLocation, setDestinationLocation] = useState(null);
   const [routeEndpointVersion, setRouteEndpointVersion] = useState(0);
 
-  const load = async () => {
+  const load = async (schedulePage = 1) => {
     setLoading(true);
     setError('');
     try {
       const [busResponse, routeResponse, scheduleResponse, fleetResponse] = await Promise.all([
         fleetApi.list(),
         routeApi.list(),
-        routeApi.listSchedules(),
+        routeApi.listSchedules(schedulePage),
         fleetApi.listFleets(),
       ]);
       setBuses(busResponse.data?.data?.buses || []);
       setRoutes(routeResponse.data?.data?.routes || []);
       setSchedules(scheduleResponse.data?.data?.schedules || []);
+      setSchedulePagination(scheduleResponse.data?.data?.pagination || null);
       setFleets(fleetResponse.data?.data?.fleets || []);
     } catch (err) {
       setError(extractApiErrorMessage(err, 'Could not load fleet and route data.'));
@@ -395,9 +397,32 @@ export default function FleetRoutesPage() {
         </div>
         <div className="col-12">
           <div className="bta-card p-4">
-            <h2 className="h5 fw-bold">Trip Schedules ({schedules.length})</h2>
+            <h2 className="h5 fw-bold">Trip Schedules ({schedulePagination?.count ?? schedules.length})</h2>
             {schedules.map((item) => <div className="border-bottom py-2" key={item.id}><strong>{item.route_name}</strong> on {item.bus_name}: {new Date(item.departure_at).toLocaleString()} - {new Date(item.arrival_at).toLocaleString()} <span className="badge text-bg-secondary">{item.status}</span></div>)}
             {schedules.length === 0 && <p className="text-muted mb-0">No trip schedules registered.</p>}
+            {schedulePagination?.total_pages > 1 && (
+              <nav className="d-flex justify-content-center align-items-center gap-3 mt-3" aria-label="Trip schedule pages">
+                <button
+                  type="button"
+                  className="btn btn-sm btn-outline-secondary"
+                  disabled={schedulePagination.page <= 1 || loading}
+                  onClick={() => load(schedulePagination.page - 1)}
+                >
+                  Previous
+                </button>
+                <span className="small text-muted">
+                  Page {schedulePagination.page} of {schedulePagination.total_pages}
+                </span>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-outline-secondary"
+                  disabled={schedulePagination.page >= schedulePagination.total_pages || loading}
+                  onClick={() => load(schedulePagination.page + 1)}
+                >
+                  Next
+                </button>
+              </nav>
+            )}
           </div>
         </div>
       </div>

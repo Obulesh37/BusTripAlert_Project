@@ -10,6 +10,7 @@ from rest_framework.views import APIView
 
 from apps.accounts.api_views import api_error, api_success
 from apps.accounts.permissions import IsAdminRole, IsOperator
+from apps.buses.models import Bus
 from apps.operators.permissions import IsApprovedOperator
 from apps.routes.models import Route, RouteStop, TripSchedule
 from apps.routes.serializers import RouteSerializer, RouteStopSerializer, TripScheduleSerializer
@@ -57,6 +58,15 @@ def _route_page(request, items):
         'total_pages': (count + page_size - 1) // page_size,
     }
     return items[start:start + page_size], pagination, None
+
+
+def _lock_schedule_bus(bus_id):
+    try:
+        bus_pk = int(bus_id)
+    except (TypeError, ValueError):
+        return
+    if bus_pk > 0:
+        Bus.objects.select_for_update().filter(pk=bus_pk).only('id').first()
 
 
 class RouteListCreateAPIView(APIView):
@@ -206,12 +216,28 @@ class RouteStopListCreateAPIView(APIView):
                 route = Route.objects.filter(pk=route_pk).first()
                 if route and request.user.is_admin_role:
                     pass
-                elif route and request.user.is_authenticated and request.user.is_operator and route.operator.user_id == request.user.id:
+                elif (
+                    route
+                    and request.user.is_authenticated
+                    and request.user.is_operator
+                    and route.operator_id is not None
+                    and route.operator.user_id == request.user.id
+                ):
                     pass
                 else:
                     return api_error('Approved route not found.', status_code=404)
             else:
                 return api_error('Approved route not found.', status_code=404)
+        is_route_manager = request.user.is_authenticated and (
+            request.user.is_admin_role
+            or (
+                request.user.is_operator
+                and route.operator_id is not None
+                and route.operator.user_id == request.user.id
+            )
+        )
+        if not is_route_manager and not route.eligibility()['eligible']:
+            return api_error('Approved route not found.', status_code=404)
         stops = route.ordered_stops
         return api_success('Route stops retrieved successfully.', {'stops': RouteStopSerializer(stops, many=True).data})
 
@@ -417,21 +443,30 @@ class ScheduleListCreateAPIView(APIView):
                 route__approval_status=Route.ApprovalStatus.APPROVED,
                 bus__is_active=True,
             )
-        return api_success('Schedules retrieved successfully.', {'schedules': TripScheduleSerializer(schedules, many=True).data})
+        schedules, pagination, error = _route_page(request, schedules)
+        if error:
+            return error
+        return api_success('Schedules retrieved successfully.', {
+            'schedules': TripScheduleSerializer(schedules, many=True).data,
+            'pagination': pagination,
+        })
 
     def post(self, request):
         operator = request.user.operator_profile
-        serializer = TripScheduleSerializer(data=request.data, context={'operator': operator})
-        if not serializer.is_valid():
-            return api_error('Schedule creation failed.', serializer.errors, 400)
-        route = serializer.validated_data['route']
-        if route.approval_status != Route.ApprovalStatus.APPROVED or not route.eligibility()['eligible']:
-            return api_error(
-                'Schedules can only use routes approved and eligible for journey creation.',
-                {'route': ['Route is not approved and eligible.']},
-                400,
-            )
-        schedule = serializer.save(operator=operator)
+        bus_id = request.data.get('bus') if hasattr(request.data, 'get') else None
+        with transaction.atomic():
+            _lock_schedule_bus(bus_id)
+            serializer = TripScheduleSerializer(data=request.data, context={'operator': operator})
+            if not serializer.is_valid():
+                return api_error('Schedule creation failed.', serializer.errors, 400)
+            route = serializer.validated_data['route']
+            if route.approval_status != Route.ApprovalStatus.APPROVED or not route.eligibility()['eligible']:
+                return api_error(
+                    'Schedules can only use routes approved and eligible for journey creation.',
+                    {'route': ['Route is not approved and eligible.']},
+                    400,
+                )
+            schedule = serializer.save(operator=operator)
         return api_success('Schedule created successfully.', {'schedule': TripScheduleSerializer(schedule).data}, 201)
 
 
@@ -463,33 +498,44 @@ class ScheduleDetailAPIView(APIView):
         return self._update(request, pk, True)
 
     def _update(self, request, pk, partial):
-        schedule = self._get_schedule(request, pk)
-        if schedule is False:
-            return api_error('You do not have permission to modify this schedule.', status_code=403)
-        if schedule is None:
-            return api_error('Schedule not found.', status_code=404)
-        context = {'operator': schedule.operator} if request.user.is_operator else {}
-        serializer = TripScheduleSerializer(schedule, data=request.data, partial=partial, context=context)
-        if not serializer.is_valid():
-            return api_error('Schedule update failed.', serializer.errors, 400)
-        route = serializer.validated_data.get('route', schedule.route)
-        bus = serializer.validated_data.get('bus', schedule.bus)
-        if (
-            route.approval_status != Route.ApprovalStatus.APPROVED
-            or not route.eligibility()['eligible']
-        ):
-            return api_error(
-                'Schedules can only use routes approved and eligible for journey creation.',
-                {'route': ['Route is not approved and eligible.']},
-                400,
+        with transaction.atomic():
+            schedule = TripSchedule.objects.select_for_update().select_related(
+                'operator',
+                'route',
+                'bus',
+            ).filter(pk=pk).first()
+            if schedule is None:
+                return api_error('Schedule not found.', status_code=404)
+            if not request.user.is_admin_role and schedule.operator.user_id != request.user.id:
+                return api_error('You do not have permission to modify this schedule.', status_code=403)
+            bus_id = (
+                request.data.get('bus', schedule.bus_id)
+                if hasattr(request.data, 'get')
+                else schedule.bus_id
             )
-        if not bus.is_active or bus.status != bus.Status.ACTIVE:
-            return api_error(
-                'Schedules can only use active buses.',
-                {'bus': ['Bus is inactive or unavailable.']},
-                400,
-            )
-        serializer.save()
+            _lock_schedule_bus(bus_id)
+            context = {'operator': schedule.operator} if request.user.is_operator else {}
+            serializer = TripScheduleSerializer(schedule, data=request.data, partial=partial, context=context)
+            if not serializer.is_valid():
+                return api_error('Schedule update failed.', serializer.errors, 400)
+            route = serializer.validated_data.get('route', schedule.route)
+            bus = serializer.validated_data.get('bus', schedule.bus)
+            if (
+                route.approval_status != Route.ApprovalStatus.APPROVED
+                or not route.eligibility()['eligible']
+            ):
+                return api_error(
+                    'Schedules can only use routes approved and eligible for journey creation.',
+                    {'route': ['Route is not approved and eligible.']},
+                    400,
+                )
+            if not bus.is_active or bus.status != bus.Status.ACTIVE:
+                return api_error(
+                    'Schedules can only use active buses.',
+                    {'bus': ['Bus is inactive or unavailable.']},
+                    400,
+                )
+            serializer.save()
         return api_success('Schedule updated successfully.', {'schedule': serializer.data})
 
     def delete(self, request, pk):

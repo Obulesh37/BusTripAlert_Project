@@ -8,6 +8,7 @@ from apps.operators.api_views import OperatorRegisterAPIView
 app_name = 'accounts_api'
 
 urlpatterns = [
+    path('csrf/', api_views.CsrfTokenAPIView.as_view(), name='csrf_token'),
     path('register/', api_views.RegisterAPIView.as_view(), name='register'),
     path('register/operator/', OperatorRegisterAPIView.as_view(), name='register_operator'),
     path('login/', api_views.LoginAPIView.as_view(), name='login'),

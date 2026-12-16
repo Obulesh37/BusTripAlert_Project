@@ -8,7 +8,7 @@ from rest_framework.test import APIClient
 from apps.accounts.models import User
 from apps.buses.models import Bus
 from apps.operators.models import OperatorProfile
-from apps.routes.models import Route, RouteStop
+from apps.routes.models import Route, RouteStop, TripSchedule
 from apps.geography.models import BusStop, City, Country, District, State
 
 
@@ -61,6 +61,16 @@ class RouteAndScheduleAPITests(TestCase):
             'fare': '850.00',
         }, format='json')
         self.assertEqual(schedule.status_code, 400)
+
+    def test_operator_getting_stops_for_unowned_operatorless_route_returns_not_found(self):
+        admin_route = Route.objects.create(
+            name='Admin Route',
+            origin='A',
+            destination='B',
+        )
+        self.client_api.force_authenticate(user=self.operator)
+        response = self.client_api.get(f'/api/v1/routes/{admin_route.id}/stops/')
+        self.assertEqual(response.status_code, 404)
 
     def test_schedule_rejects_route_and_bus_from_different_operator(self):
         other = User.objects.create_user(
@@ -260,6 +270,100 @@ class JourneyManagementAPITests(TestCase):
         self.assertEqual(listed.status_code, 200)
         self.assertEqual(len(listed.data['data']['schedules']), 1)
 
+    def test_operator_to_customer_journey_workflow_with_verified_test_fixtures(self):
+        self.profile.approval_status = OperatorProfile.ApprovalStatus.PENDING
+        self.profile.save(update_fields=['approval_status'])
+
+        admin_client = APIClient()
+        admin_client.force_authenticate(user=self.admin)
+        operator_approval = admin_client.post(
+            f'/api/v1/operators/profiles/{self.profile.id}/approve/',
+        )
+        self.assertEqual(operator_approval.status_code, 200, operator_approval.data)
+
+        operator_client = APIClient()
+        operator_client.force_authenticate(user=self.operator)
+        bus_response = operator_client.post('/api/v1/buses/', {
+            'registration_number': 'TS-E2E-6001',
+            'name': 'Journey Workflow Test Bus',
+            'bus_type': 'AC',
+            'total_seats': 40,
+        }, format='json')
+        self.assertEqual(bus_response.status_code, 201, bus_response.data)
+        bus_id = bus_response.data['data']['bus']['id']
+
+        self.route.approval_status = Route.ApprovalStatus.DRAFT
+        self.route.verification_status = 'UNVERIFIED'
+        self.route.verified_by = None
+        self.route.verified_at = None
+        self.route.save(update_fields=[
+            'approval_status',
+            'verification_status',
+            'verified_by',
+            'verified_at',
+        ])
+        route_verification = admin_client.post(
+            f'/api/v1/routes/{self.route.id}/verify/',
+            {
+                'provenance': 'https://example.test/verified-test-route',
+                'provenance_name': 'Test fixture route source',
+                'verification_notes': 'Test-only evidence; not operational geography.',
+            },
+            format='json',
+        )
+        self.assertEqual(route_verification.status_code, 200, route_verification.data)
+
+        for route_stop in self.route.ordered_stops:
+            stop_verification = admin_client.post(
+                f'/api/v1/routes/{self.route.id}/stops/{route_stop.id}/verify/',
+                {
+                    'provenance': 'https://example.test/verified-test-stop',
+                    'provenance_name': 'Test fixture stop source',
+                    'verification_notes': 'Test-only stop evidence.',
+                },
+                format='json',
+            )
+            self.assertEqual(stop_verification.status_code, 200, stop_verification.data)
+
+        approval = admin_client.post(f'/api/v1/routes/{self.route.id}/approve/')
+        self.assertEqual(approval.status_code, 200, approval.data)
+        eligibility = operator_client.get(
+            f'/api/v1/routes/{self.route.id}/eligibility/',
+        )
+        self.assertTrue(eligibility.data['data']['eligibility']['eligible'])
+
+        journey = operator_client.post(
+            '/api/v1/operator/journeys/',
+            self.payload(bus=bus_id),
+            format='json',
+        )
+        self.assertEqual(journey.status_code, 201, journey.data)
+        journey_id = journey.data['data']['schedule']['id']
+
+        route_stops = list(self.route.ordered_stops)
+        customer_client = APIClient()
+        search = customer_client.get('/api/v1/journeys/search/', {
+            'source': route_stops[0].geography_stop_id,
+            'destination': route_stops[-1].geography_stop_id,
+            'date': timezone.localtime(
+                TripSchedule.objects.get(pk=journey_id).departure_at,
+            ).date().isoformat(),
+        })
+        self.assertEqual(search.status_code, 200, search.data)
+        self.assertEqual(
+            [item['id'] for item in search.data['data']['journeys']],
+            [journey_id],
+        )
+
+        detail = customer_client.get(f'/api/v1/journeys/{journey_id}/')
+        stops = customer_client.get(f'/api/v1/journeys/{journey_id}/stops/')
+        self.assertEqual(detail.status_code, 200, detail.data)
+        self.assertEqual(stops.status_code, 200, stops.data)
+        self.assertEqual(
+            [item['sequence'] for item in stops.data['data']['stops']],
+            list(range(1, 16)),
+        )
+
     def test_unapproved_route_rejection(self):
         self.route.approval_status = Route.ApprovalStatus.DRAFT
         self.route.save(update_fields=['approval_status'])
@@ -310,11 +414,130 @@ class JourneyManagementAPITests(TestCase):
         ), format='json')
         self.assertEqual(created.status_code, 201, created.data)
         journey_id = created.data['data']['schedule']['id']
+        schedule = TripSchedule.objects.get(pk=journey_id)
+        schedule.departure_at = timezone.now() - timedelta(minutes=5)
+        schedule.arrival_at = timezone.now() + timedelta(hours=5)
+        schedule.save(update_fields=['departure_at', 'arrival_at'])
         updated = self.client_api.patch(f'/api/v1/operator/journeys/{journey_id}/', {
             'status': 'IN_PROGRESS',
         }, format='json')
         self.assertEqual(updated.status_code, 200)
         self.assertEqual(updated.data['data']['schedule']['status'], 'IN_PROGRESS')
+
+    def test_status_update_after_departure_and_terminal_transition_rules(self):
+        stops = list(self.route.ordered_stops)
+        departure = timezone.now() - timedelta(minutes=30)
+        schedule = TripSchedule.objects.create(
+            operator=self.profile,
+            route=self.route,
+            bus=self.bus,
+            boarding_stop=stops[2],
+            destination_stop=stops[6],
+            departure_at=departure,
+            arrival_at=timezone.now() + timedelta(hours=5),
+            fare='600.00',
+        )
+        self.client_api.force_authenticate(user=self.operator)
+        running = self.client_api.patch(
+            f'/api/v1/operator/journeys/{schedule.id}/',
+            {'status': 'IN_PROGRESS'},
+            format='json',
+        )
+        self.assertEqual(running.status_code, 200, running.data)
+        early_completion = self.client_api.patch(
+            f'/api/v1/operator/journeys/{schedule.id}/',
+            {'status': 'COMPLETED'},
+            format='json',
+        )
+        self.assertEqual(early_completion.status_code, 400)
+        schedule.arrival_at = timezone.now() - timedelta(minutes=1)
+        schedule.save(update_fields=['arrival_at'])
+        completed = self.client_api.patch(
+            f'/api/v1/operator/journeys/{schedule.id}/',
+            {'status': 'COMPLETED'},
+            format='json',
+        )
+        self.assertEqual(completed.status_code, 200, completed.data)
+        restarted = self.client_api.patch(
+            f'/api/v1/operator/journeys/{schedule.id}/',
+            {'status': 'IN_PROGRESS'},
+            format='json',
+        )
+        self.assertEqual(restarted.status_code, 400)
+
+    def test_status_cannot_skip_running_and_departure_cannot_be_moved_to_past(self):
+        self.client_api.force_authenticate(user=self.operator)
+        payload = self.payload()
+        payload['status'] = 'COMPLETED'
+        created = self.client_api.post('/api/v1/operator/journeys/', payload, format='json')
+        self.assertEqual(created.status_code, 400)
+
+        payload['status'] = 'SCHEDULED'
+        created = self.client_api.post('/api/v1/operator/journeys/', payload, format='json')
+        self.assertEqual(created.status_code, 201, created.data)
+        schedule_id = created.data['data']['schedule']['id']
+        moved_departure = self.client_api.patch(
+            f'/api/v1/operator/journeys/{schedule_id}/',
+            {'departure_at': (timezone.now() - timedelta(minutes=1)).isoformat()},
+            format='json',
+        )
+        self.assertEqual(moved_departure.status_code, 400)
+
+    def test_bus_schedule_overlap_is_rejected_but_cancellation_is_allowed(self):
+        self.client_api.force_authenticate(user=self.operator)
+        first = self.client_api.post(
+            '/api/v1/operator/journeys/',
+            self.payload(),
+            format='json',
+        )
+        self.assertEqual(first.status_code, 201, first.data)
+        schedule = TripSchedule.objects.get(pk=first.data['data']['schedule']['id'])
+        overlapping_payload = self.payload(
+            departure_at=(schedule.departure_at + timedelta(minutes=30)).isoformat(),
+            arrival_at=(schedule.arrival_at + timedelta(minutes=30)).isoformat(),
+        )
+        overlap = self.client_api.post(
+            '/api/v1/operator/journeys/',
+            overlapping_payload,
+            format='json',
+        )
+        self.assertEqual(overlap.status_code, 400)
+
+        cancelled = self.client_api.patch(
+            f'/api/v1/operator/journeys/{schedule.id}/',
+            {'status': 'CANCELLED'},
+            format='json',
+        )
+        self.assertEqual(cancelled.status_code, 200, cancelled.data)
+        accepted = self.client_api.post(
+            '/api/v1/operator/journeys/',
+            overlapping_payload,
+            format='json',
+        )
+        self.assertEqual(accepted.status_code, 201, accepted.data)
+
+    def test_operator_journey_listing_is_paginated(self):
+        stops = list(self.route.ordered_stops)
+        departure = timezone.now() + timedelta(days=2)
+        for day in range(3):
+            starts_at = departure + timedelta(days=day)
+            TripSchedule.objects.create(
+                operator=self.profile,
+                route=self.route,
+                bus=self.bus,
+                boarding_stop=stops[0],
+                destination_stop=stops[-1],
+                departure_at=starts_at,
+                arrival_at=starts_at + timedelta(hours=5),
+                fare='500.00',
+            )
+        self.client_api.force_authenticate(user=self.operator)
+        page = self.client_api.get('/api/v1/operator/journeys/?page=2&page_size=1')
+        self.assertEqual(page.status_code, 200)
+        self.assertEqual(len(page.data['data']['schedules']), 1)
+        self.assertEqual(page.data['data']['pagination']['count'], 3)
+        invalid = self.client_api.get('/api/v1/operator/journeys/?page=0&page_size=1')
+        self.assertEqual(invalid.status_code, 400)
 
     def test_operator_cannot_edit_other_operator_journey(self):
         departure = timezone.now() + timedelta(days=3)
@@ -335,6 +558,25 @@ class JourneyManagementAPITests(TestCase):
             'status': 'CANCELLED',
         }, format='json')
         self.assertEqual(response.status_code, 403)
+
+    def test_admin_cannot_reassign_journey_route_and_bus_without_changing_owner(self):
+        self.client_api.force_authenticate(user=self.operator)
+        created = self.client_api.post(
+            '/api/v1/operator/journeys/',
+            self.payload(),
+            format='json',
+        )
+        self.assertEqual(created.status_code, 201, created.data)
+        journey_id = created.data['data']['schedule']['id']
+        self.route.operator = self.other_profile
+        self.route.save(update_fields=['operator'])
+        self.client_api.force_authenticate(user=self.admin)
+        response = self.client_api.patch(
+            f'/api/v1/operator/journeys/{journey_id}/',
+            {'route': self.route.id, 'bus': self.other_bus.id},
+            format='json',
+        )
+        self.assertEqual(response.status_code, 400)
 
     def test_customer_cannot_access_operator_journey_management(self):
         passenger = User.objects.create_user(

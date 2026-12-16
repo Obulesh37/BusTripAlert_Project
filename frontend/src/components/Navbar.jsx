@@ -1,14 +1,23 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 
 export default function Navbar() {
   const { user, isAuthenticated, logout, getDashboardPathForRole } = useAuth();
   const navigate = useNavigate();
+  const [logoutError, setLogoutError] = useState('');
 
   const handleLogout = async () => {
-    await logout();
-    navigate('/login');
+    setLogoutError('');
+    try {
+      await logout();
+    } catch {
+      setLogoutError(
+        'Signed out on this device, but server token revocation could not be confirmed. Reconnect and try again.'
+      );
+    } finally {
+      navigate('/login');
+    }
   };
 
   return (
@@ -27,6 +36,11 @@ export default function Navbar() {
         </Link>
 
         <div className="d-flex align-items-center gap-2 flex-wrap">
+          {logoutError && (
+            <span className="small text-warning" role="alert">
+              {logoutError}
+            </span>
+          )}
           {isAuthenticated && user ? (
             <>
               <Link className="btn btn-sm btn-outline-light" to="/journeys">

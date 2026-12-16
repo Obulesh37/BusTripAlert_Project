@@ -1,5 +1,7 @@
 """Cache-backed login rate limiting utilities for BusTripAlert."""
 
+import hashlib
+
 from django.conf import settings
 from django.core.cache import cache
 
@@ -13,9 +15,23 @@ def _rate_limit_keys(request, email: str) -> tuple[str, str]:
     """Build cache keys scoped by client IP and (IP + email)."""
     client_ip = _get_client_ip(request)
     normalized_email = (email or '').strip().lower()
-    ip_email_key = f'login_rl:ip_email:{client_ip}:{normalized_email}'
-    ip_only_key = f'login_rl:ip:{client_ip}'
+    ip_hash = hashlib.sha256(client_ip.encode('utf-8')).hexdigest()
+    identity_hash = hashlib.sha256(
+        f'{client_ip}\0{normalized_email}'.encode('utf-8')
+    ).hexdigest()
+    ip_email_key = f'login_rl:ip_email:{identity_hash}'
+    ip_only_key = f'login_rl:ip:{ip_hash}'
     return ip_email_key, ip_only_key
+
+
+def _increment_counter(key: str, window_seconds: int) -> None:
+    if cache.add(key, 1, timeout=window_seconds):
+        return
+    try:
+        cache.incr(key)
+    except ValueError:
+        if not cache.add(key, 1, timeout=window_seconds):
+            cache.incr(key)
 
 
 def is_login_rate_limited(request, email: str) -> tuple[bool, int]:
@@ -41,14 +57,7 @@ def record_failed_login(request, email: str) -> None:
     ip_email_key, ip_only_key = _rate_limit_keys(request, email)
 
     for key in (ip_email_key, ip_only_key):
-        current = cache.get(key)
-        if current is None:
-            cache.set(key, 1, timeout=window_seconds)
-        else:
-            try:
-                cache.incr(key)
-            except ValueError:
-                cache.set(key, int(current) + 1, timeout=window_seconds)
+        _increment_counter(key, window_seconds)
 
 
 def clear_failed_logins(request, email: str) -> None:

@@ -12,6 +12,7 @@ from rest_framework.test import APIClient
 
 from apps.accounts.models import User
 from apps.geography.models import BusStop, City, District, State
+from apps.operators.models import OperatorProfile
 from apps.routes.models import Route, RouteStop
 
 
@@ -176,6 +177,19 @@ class RouteMasterAPITests(TestCase):
         self.client_api.force_authenticate(user=self.admin)
         response = self.client_api.post(f'/api/v1/routes/{route.id}/approve/')
         self.assertEqual(response.status_code, 400)
+
+    def test_public_route_stops_hide_approved_route_that_is_no_longer_eligible(self):
+        route = self.create_eligible_route()
+        first_stop = route.ordered_stops.first()
+        first_stop.is_verified = False
+        first_stop.save(update_fields=['is_verified'])
+
+        public_response = self.client_api.get(f'/api/v1/routes/{route.id}/stops/')
+        self.assertEqual(public_response.status_code, 404)
+
+        self.client_api.force_authenticate(user=self.admin)
+        admin_response = self.client_api.get(f'/api/v1/routes/{route.id}/stops/')
+        self.assertEqual(admin_response.status_code, 200)
 
     def test_verified_route_can_be_approved(self):
         route = self.create_eligible_route()
@@ -449,6 +463,105 @@ class RouteMasterAPITests(TestCase):
             )
             imported.refresh_from_db()
             self.assertEqual(imported.approval_status, Route.ApprovalStatus.PENDING)
+
+    def test_route_import_assigns_only_explicitly_selected_approved_operator(self):
+        operator_user = User.objects.create_user(
+            email='route-import-operator@example.com',
+            password='RouteImportPass!2026',
+            role=User.Role.OPERATOR,
+        )
+        operator = OperatorProfile.objects.create(
+            user=operator_user,
+            company_name='Verified Test Operator',
+            license_number='ROUTE-IMPORT-001',
+            approval_status=OperatorProfile.ApprovalStatus.APPROVED,
+        )
+        with tempfile.TemporaryDirectory() as temp_dir:
+            data_dir = Path(temp_dir)
+            route_data = {
+                'unique_identifier': 'EXPLICIT-OWNER-ROUTE',
+                'name': 'Sourced route candidate',
+                'origin': 'Origin',
+                'destination': 'Destination',
+                'provenance': 'https://example.test/route',
+                'provenance_name': 'Test Source',
+                'verification_notes': 'Independent review still required.',
+                'source_accessed': '2026-12-16',
+                'source_license': 'Test license',
+            }
+            (data_dir / 'routes.json').write_text(json.dumps([route_data]), encoding='utf-8')
+            (data_dir / 'route_stops.json').write_text('[]', encoding='utf-8')
+
+            call_command(
+                'import_route_data',
+                str(data_dir),
+                '--operator-license-number',
+                operator.license_number,
+                verbosity=0,
+            )
+            other_user = User.objects.create_user(
+                email='other-route-import-operator@example.com',
+                password='RouteImportPass!2026',
+                role=User.Role.OPERATOR,
+            )
+            other_operator = OperatorProfile.objects.create(
+                user=other_user,
+                company_name='Other Verified Test Operator',
+                license_number='ROUTE-IMPORT-002',
+                approval_status=OperatorProfile.ApprovalStatus.APPROVED,
+            )
+            with self.assertRaises(CommandError):
+                call_command(
+                    'import_route_data',
+                    str(data_dir),
+                    '--operator-license-number',
+                    other_operator.license_number,
+                    verbosity=0,
+                )
+
+        route = Route.objects.get(unique_identifier='EXPLICIT-OWNER-ROUTE')
+        self.assertEqual(route.operator_id, operator.pk)
+        self.assertEqual(route.approval_status, Route.ApprovalStatus.PENDING)
+        self.assertFalse(route.verified_by_id)
+
+    def test_route_import_rejects_unapproved_operator_assignment(self):
+        operator_user = User.objects.create_user(
+            email='pending-route-operator@example.com',
+            password='RouteImportPass!2026',
+            role=User.Role.OPERATOR,
+        )
+        operator = OperatorProfile.objects.create(
+            user=operator_user,
+            company_name='Pending Test Operator',
+            license_number='ROUTE-IMPORT-PENDING',
+            approval_status=OperatorProfile.ApprovalStatus.PENDING,
+        )
+        with tempfile.TemporaryDirectory() as temp_dir:
+            data_dir = Path(temp_dir)
+            route_data = {
+                'unique_identifier': 'PENDING-OWNER-ROUTE',
+                'name': 'Sourced route candidate',
+                'origin': 'Origin',
+                'destination': 'Destination',
+                'provenance': 'https://example.test/route',
+                'provenance_name': 'Test Source',
+                'verification_notes': 'Independent review still required.',
+                'source_accessed': '2026-12-16',
+                'source_license': 'Test license',
+            }
+            (data_dir / 'routes.json').write_text(json.dumps([route_data]), encoding='utf-8')
+            (data_dir / 'route_stops.json').write_text('[]', encoding='utf-8')
+
+            with self.assertRaises(CommandError):
+                call_command(
+                    'import_route_data',
+                    str(data_dir),
+                    '--operator-license-number',
+                    operator.license_number,
+                    verbosity=0,
+                )
+
+        self.assertFalse(Route.objects.filter(unique_identifier='PENDING-OWNER-ROUTE').exists())
 
     def test_route_submit_and_admin_reject_workflows(self):
         route = self.create_eligible_route()

@@ -32,17 +32,16 @@ export function AuthProvider({ children }) {
   const hydrateSession = useCallback(async () => {
     const access = getAccessToken();
     const refresh = getRefreshToken();
-    if (!access && !refresh) {
-      setUser(null);
-      setLoading(false);
-      return;
-    }
-
     try {
+      if (!access || refresh) {
+        await authApi.refreshToken(refresh);
+      }
       const res = await authApi.getProfile();
       setUser(res.data?.data?.user || null);
-    } catch {
-      clearTokens();
+    } catch (error) {
+      if ([400, 401].includes(error.response?.status)) {
+        clearTokens();
+      }
       setUser(null);
     } finally {
       setLoading(false);
@@ -94,11 +93,7 @@ export function AuthProvider({ children }) {
   const logout = async () => {
     const refresh = getRefreshToken();
     try {
-      if (getAccessToken()) {
-        await authApi.logout(refresh);
-      }
-    } catch {
-      // Clear client tokens even if server session already expired
+      await authApi.logout(refresh);
     } finally {
       clearTokens();
       setUser(null);

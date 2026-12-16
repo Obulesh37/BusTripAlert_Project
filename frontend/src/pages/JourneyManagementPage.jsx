@@ -17,13 +17,25 @@ const emptyForm = {
   status: 'SCHEDULED',
 };
 
+function toLocalDateTime(value) {
+  if (!value) return '';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  return new Date(date.getTime() - date.getTimezoneOffset() * 60000)
+    .toISOString()
+    .slice(0, 16);
+}
+
 export default function JourneyManagementPage() {
   const [journeys, setJourneys] = useState([]);
+  const [journeyPagination, setJourneyPagination] = useState(null);
   const [buses, setBuses] = useState([]);
   const [routes, setRoutes] = useState([]);
   const [stops, setStops] = useState([]);
   const [form, setForm] = useState(emptyForm);
   const [editingId, setEditingId] = useState(null);
+  const [editingOriginal, setEditingOriginal] = useState(null);
+  const [editingStatus, setEditingStatus] = useState(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
@@ -38,16 +50,17 @@ export default function JourneyManagementPage() {
     [routes]
   );
 
-  const load = async () => {
+  const load = async (page = 1) => {
     setLoading(true);
     setError('');
     try {
       const [journeyRes, busRes, routeRes] = await Promise.all([
-        journeyApi.list(),
+        journeyApi.list(page),
         fleetApi.list(),
         routeApi.list(1, 100),
       ]);
       setJourneys(journeyRes.data?.data?.schedules || []);
+      setJourneyPagination(journeyRes.data?.data?.pagination || null);
       setBuses((busRes.data?.data?.buses || []).filter(
         (bus) => bus.is_active && bus.status === 'ACTIVE'
       ));
@@ -92,6 +105,25 @@ export default function JourneyManagementPage() {
   const destinationOptions = boarding
     ? stops.filter((stop) => stop.sequence > boarding.sequence)
     : [];
+  const statusOptions = editingStatus === 'SCHEDULED'
+    ? [
+      'SCHEDULED',
+      ...(form.departure_at && form.arrival_at &&
+        new Date(form.departure_at).getTime() <= Date.now() &&
+        Date.now() < new Date(form.arrival_at).getTime()
+        ? ['IN_PROGRESS']
+        : []),
+      'CANCELLED',
+    ]
+    : editingStatus === 'IN_PROGRESS'
+      ? [
+        'IN_PROGRESS',
+        ...(form.arrival_at && Date.now() >= new Date(form.arrival_at).getTime()
+          ? ['COMPLETED']
+          : []),
+        'CANCELLED',
+      ]
+      : [editingStatus];
 
   const handleSubmit = async (event) => {
     event.preventDefault();
@@ -108,13 +140,19 @@ export default function JourneyManagementPage() {
     }
     try {
       const payload = {
-        ...form,
         bus: Number(form.bus),
         route: Number(form.route),
         boarding_stop: Number(form.boarding_stop),
         destination_stop: Number(form.destination_stop),
         fare: form.fare,
+        status: form.status,
       };
+      if (!editingId || form.departure_at !== toLocalDateTime(editingOriginal.departure_at)) {
+        payload.departure_at = new Date(form.departure_at).toISOString();
+      }
+      if (!editingId || form.arrival_at !== toLocalDateTime(editingOriginal.arrival_at)) {
+        payload.arrival_at = new Date(form.arrival_at).toISOString();
+      }
       if (editingId) {
         await journeyApi.update(editingId, payload);
         setMessage('Journey updated successfully.');
@@ -124,6 +162,8 @@ export default function JourneyManagementPage() {
       }
       setForm(emptyForm);
       setEditingId(null);
+      setEditingOriginal(null);
+      setEditingStatus(null);
       await load();
     } catch (err) {
       setError(extractApiErrorMessage(err, 'Could not save journey.'));
@@ -134,13 +174,15 @@ export default function JourneyManagementPage() {
 
   const editJourney = (journey) => {
     setEditingId(journey.id);
+    setEditingOriginal(journey);
+    setEditingStatus(journey.status);
     setForm({
       bus: String(journey.bus),
       route: String(journey.route),
       boarding_stop: String(journey.boarding_stop || ''),
       destination_stop: String(journey.destination_stop || ''),
-      departure_at: journey.departure_at ? new Date(journey.departure_at).toISOString().slice(0, 16) : '',
-      arrival_at: journey.arrival_at ? new Date(journey.arrival_at).toISOString().slice(0, 16) : '',
+      departure_at: toLocalDateTime(journey.departure_at),
+      arrival_at: toLocalDateTime(journey.arrival_at),
       fare: journey.fare,
       status: journey.status,
     });
@@ -148,6 +190,8 @@ export default function JourneyManagementPage() {
 
   const cancelEdit = () => {
     setEditingId(null);
+    setEditingOriginal(null);
+    setEditingStatus(null);
     setForm(emptyForm);
   };
 
@@ -211,12 +255,15 @@ export default function JourneyManagementPage() {
               </div>
               <div className="col-md-2">
                 <label className="form-label">Status</label>
-                <select className="form-select" value={form.status} onChange={(e) => updateForm('status', e.target.value)}>
-                  <option value="SCHEDULED">Scheduled</option>
-                  <option value="IN_PROGRESS">In Progress</option>
-                  <option value="COMPLETED">Completed</option>
-                  <option value="CANCELLED">Cancelled</option>
-                </select>
+                {editingId ? (
+                  <select className="form-select" value={form.status} onChange={(e) => updateForm('status', e.target.value)}>
+                    {statusOptions.map((status) => (
+                      <option key={status} value={status}>{status.replace('_', ' ')}</option>
+                    ))}
+                  </select>
+                ) : (
+                  <div className="form-control bg-light">Scheduled</div>
+                )}
               </div>
             </div>
             <div className="mt-3 d-flex gap-2">
@@ -253,6 +300,29 @@ export default function JourneyManagementPage() {
           </div>
         )}
       </div>
+      {journeyPagination?.total_pages > 1 && (
+        <nav className="d-flex justify-content-center align-items-center gap-3 mt-4" aria-label="Operator journey pages">
+          <button
+            type="button"
+            className="btn btn-sm btn-outline-secondary"
+            disabled={journeyPagination.page <= 1 || loading}
+            onClick={() => load(journeyPagination.page - 1)}
+          >
+            Previous
+          </button>
+          <span className="small text-muted">
+            Page {journeyPagination.page} of {journeyPagination.total_pages}
+          </span>
+          <button
+            type="button"
+            className="btn btn-sm btn-outline-secondary"
+            disabled={journeyPagination.page >= journeyPagination.total_pages || loading}
+            onClick={() => load(journeyPagination.page + 1)}
+          >
+            Next
+          </button>
+        </nav>
+      )}
     </div>
   );
 }

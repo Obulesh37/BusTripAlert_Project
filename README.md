@@ -62,8 +62,10 @@ The project includes Django REST Framework endpoints for:
 - Profile retrieval and update
 - Password change
 - Admin-only user directory retrieval
+- Operator registration, approval, bus, and fleet management
 - Geography search, location lists, and approved pickup points
 - Route search, details, ordered stops, maps, eligibility, verification, and approval
+- Operator journey management and public customer journey discovery
 
 The versioned API is mounted under `/api/v1/`. Existing unversioned API routes remain available for compatibility.
 
@@ -79,6 +81,21 @@ The versioned API is mounted under `/api/v1/`. Existing unversioned API routes r
 - Route map previews use verified route geometry or stop coordinates; the frontend does not invent coordinates.
 - Legacy auto-approved seed routes were demoted because their route evidence and GPS provenance were not verifiable.
 - `seed_route_candidates` creates 30 draft AP-to-Hyderabad examples without sourced stops, coordinates, or approvals. They are development examples, not genuine route data. Shared `routes.json` and `route_stops.json` are currently empty; no route meets the 15-stop eligibility threshold.
+
+### Operator fleet and journey management (Stages 5–6)
+
+- Operators manage only their own buses and fleets; operational writes require an approved operator profile.
+- Operators create and edit journeys using their own active buses, approved eligible routes, and ordered boarding/destination stops on the selected route.
+- Journeys validate route eligibility, stop ordering, future departure changes, arrival-after-departure timing, and bus schedule conflicts. Status changes follow `SCHEDULED` → `IN_PROGRESS` → `COMPLETED` (only after scheduled arrival), with cancellation available before completion; completed and cancelled states are terminal.
+- Operator journey lists are paginated. Journey writes are transaction-scoped and lock the selected bus on databases that support row-level locking.
+- Stage 6 uses the existing `TripSchedule` model; no duplicate journey table is created.
+
+### Customer journey discovery (Stage 7)
+
+- Public search uses verified geography bus stops, approved eligible routes, and actual `TripSchedule` records. Source/destination must appear in order and be covered by the scheduled route section.
+- Search supports travel date, optional earliest departure time, bus name/registration, pagination, and All Buses, Running Now, and Upcoming filters.
+- Running Now requires an explicit in-progress status within the scheduled departure/arrival window. There is no live vehicle GPS tracking; the UI and API indicate that limitation.
+- Public journey detail and ordered stops are available at `/journeys/{id}`. Since the shared route master currently has no eligible route data, real search results require sourced route data to be reviewed and approved first.
 
 #### Seeding local development/demo data
 
@@ -167,9 +184,9 @@ Booking, live vehicle tracking, payment, notification, and support behavior is n
 | Database | SQLite |
 | Frontend | React, Vite, Axios, React Router 7 |
 | Icons | Bootstrap Icons |
-| Authentication | Django sessions and custom email user model |
+| Authentication | Django sessions, JWT access/refresh tokens, and custom email user model |
 | Configuration | Python DotEnv |
-| Cache | Django LocMemCache |
+| Cache | Local `LocMemCache`; shared Redis cache when configured |
 | Testing | Django TestCase |
 
 The clone workflow below was verified with Python 3.14.6, Node.js 24.18.0,
@@ -246,6 +263,15 @@ or other database records. The SQLite runtime database is ignored by Git.
 - DRF permission classes
 - Login attempt limits
 - CSRF protection
+- Browser access tokens remain in memory; the new frontend keeps rotating
+  refresh tokens in an HttpOnly cookie and attaches a CSRF token to cookie
+  authentication requests.
+- Legacy clients that do not send the cookie-transport header retain the
+  existing JSON refresh-token API for compatibility; upgrade clients to use
+  the shared frontend API service.
+- Production (`DEBUG=False`) requires `REDIS_URL` so login and DRF throttles
+  can share cache state across workers. The local development cache is
+  process-local and is not suitable for multi-worker rate limiting.
 - HTTP-only session cookies
 - SameSite cookie policy
 - Secure production cookies
@@ -280,7 +306,7 @@ Set-Location backend
 py -3.14 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
-Copy-Item .env.example .env
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 notepad .env
 ```
 
@@ -366,7 +392,7 @@ Open a second PowerShell window in the directory that contains the cloned
 Set-Location BusTripAlert_Project
 Set-Location frontend
 npm ci
-Copy-Item .env.example .env
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 npm run dev
 ```
 
@@ -460,19 +486,27 @@ The build output is written to the ignored `frontend/dist/` directory.
 | `/accounts/forgot-password/` | Password reset request |
 | `/dashboard/passenger/` | Passenger dashboard |
 | `/dashboard/operator/` | Operator dashboard |
+| `/dashboard/operator/journeys` | Operator journey management |
 | `/dashboard/admin/` | Admin dashboard |
 | `/dashboard/admin/users/` | User management |
 | `/dashboard/admin/operators/` | Operator directory |
 | `/dashboard/admin/users/create/` | Create user or operator accounts |
 | `/geography` | Shared database-backed location search and map preview |
 | `/routes` | Route search, ordered stops, eligibility, and route maps |
+| `/journeys` | Customer bus and journey search |
+| `/journeys/{id}` | Customer journey details and ordered stops |
 | `/admin/geography` | Admin geography CRUD and evidence verification |
 | `/admin/` | Django administration |
 | `/api/v1/health/` | Versioned backend health and SQLite connectivity check |
 | `/api/v1/accounts/` | Versioned accounts REST API |
 | `/api/v1/operators/` | Versioned operator profile and approval REST API |
+| `/api/v1/buses/` | Operator bus and fleet REST API |
 | `/api/v1/geography/` | Shared geography, location search, and approved pickup APIs |
 | `/api/v1/routes/` | Route master, search, stop, map, eligibility, and approval APIs |
+| `/api/v1/operator/journeys/` | Operator-owned journey list/create/detail/update APIs |
+| `/api/v1/journeys/search/` | Public customer journey search |
+| `/api/v1/journeys/{id}/` | Public journey details |
+| `/api/v1/journeys/{id}/stops/` | Public ordered journey stops |
 | `/api/v1/demo/` | Protected internal demo REST API |
 
 ---

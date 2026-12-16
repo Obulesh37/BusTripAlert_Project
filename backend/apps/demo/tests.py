@@ -110,6 +110,101 @@ class JWTAuthAndRefreshTests(TestCase):
         )
         self.assertEqual(after_logout_refresh.status_code, status.HTTP_401_UNAUTHORIZED)
 
+    def test_cookie_transport_login_refresh_and_logout(self):
+        client = APIClient(enforce_csrf_checks=True)
+        csrf_response = client.get(reverse('accounts_api:csrf_token'))
+        self.assertEqual(csrf_response.status_code, status.HTTP_200_OK)
+        csrf_token = csrf_response.data['data']['csrf_token']
+        csrf_headers = {
+            'HTTP_X_CSRFTOKEN': csrf_token,
+            'HTTP_X_REFRESH_TOKEN_TRANSPORT': 'cookie',
+        }
+
+        login_response = client.post(
+            reverse('accounts_api:token_obtain'),
+            data={
+                'email': self.passenger.email,
+                'password': 'JwtStrongPass!2026',
+            },
+            format='json',
+            **csrf_headers,
+        )
+        self.assertEqual(login_response.status_code, status.HTTP_200_OK)
+        self.assertTrue(login_response.data['data']['access'])
+        self.assertNotIn('refresh', login_response.data['data'])
+        self.assertNotIn('tokens', login_response.data['data'])
+
+        refresh_cookie = client.cookies['bta_refresh_token']
+        self.assertTrue(refresh_cookie['httponly'])
+        self.assertEqual(refresh_cookie['samesite'], 'Lax')
+        original_refresh = refresh_cookie.value
+        access = login_response.data['data']['access']
+        client.credentials(HTTP_AUTHORIZATION=f'Bearer {access}')
+
+        profile_response = client.get(reverse('accounts_api:profile'))
+        self.assertEqual(profile_response.status_code, status.HTTP_200_OK)
+
+        refresh_response = client.post(
+            reverse('accounts_api:token_refresh'),
+            data={},
+            format='json',
+            **csrf_headers,
+        )
+        self.assertEqual(refresh_response.status_code, status.HTTP_200_OK)
+        self.assertNotIn('refresh', refresh_response.data['data'])
+        self.assertNotEqual(client.cookies['bta_refresh_token'].value, original_refresh)
+
+        new_refresh = client.cookies['bta_refresh_token'].value
+        client.credentials()
+        logout_response = client.post(
+            reverse('accounts_api:logout'),
+            data={},
+            format='json',
+            **csrf_headers,
+        )
+        self.assertEqual(logout_response.status_code, status.HTTP_200_OK)
+        self.assertEqual(client.cookies['bta_refresh_token'].value, '')
+
+        reuse_response = APIClient().post(
+            reverse('accounts_api:token_refresh'),
+            data={'refresh': new_refresh},
+            format='json',
+        )
+        self.assertEqual(reuse_response.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_cookie_transport_requires_csrf_token(self):
+        client = APIClient(enforce_csrf_checks=True)
+        response = client.post(
+            reverse('accounts_api:token_obtain'),
+            data={
+                'email': self.passenger.email,
+                'password': 'JwtStrongPass!2026',
+            },
+            format='json',
+            HTTP_X_REFRESH_TOKEN_TRANSPORT='cookie',
+        )
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_jwt_login_rate_limit_blocks_after_five_failures(self):
+        for _ in range(5):
+            self.api_client.post(
+                reverse('accounts_api:token_obtain'),
+                data={
+                    'email': self.passenger.email,
+                    'password': 'IncorrectPass!2026',
+                },
+                format='json',
+            )
+        blocked = self.api_client.post(
+            reverse('accounts_api:token_obtain'),
+            data={
+                'email': self.passenger.email,
+                'password': 'JwtStrongPass!2026',
+            },
+            format='json',
+        )
+        self.assertEqual(blocked.status_code, status.HTTP_429_TOO_MANY_REQUESTS)
+
     def test_expired_access_token_cannot_authenticate_protected_endpoint(self):
         access = AccessToken.for_user(self.passenger)
         access.set_exp(lifetime=timedelta(seconds=-1))

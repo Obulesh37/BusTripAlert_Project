@@ -400,12 +400,52 @@ class TripScheduleSerializer(serializers.ModelSerializer):
             'destination_stop',
             getattr(self.instance, 'destination_stop', None),
         )
+        status = attrs.get(
+            'status',
+            getattr(self.instance, 'status', TripSchedule.Status.SCHEDULED),
+        )
+        now = timezone.now()
         if not departure or not arrival:
             raise serializers.ValidationError({'departure_at': 'Departure and arrival times are required.'})
         if arrival <= departure:
             raise serializers.ValidationError({'arrival_at': 'Arrival must be later than departure.'})
-        if departure <= timezone.now():
+        departure_changed = self.instance is None or (
+            'departure_at' in attrs and departure != self.instance.departure_at
+        )
+        if departure_changed and departure <= now:
             raise serializers.ValidationError({'departure_at': 'Departure must be in the future.'})
+        if self.instance is None:
+            if status != TripSchedule.Status.SCHEDULED:
+                raise serializers.ValidationError({
+                    'status': 'New journeys must start in Scheduled status.'
+                })
+        elif status != self.instance.status:
+            allowed_transitions = {
+                TripSchedule.Status.SCHEDULED: {
+                    TripSchedule.Status.IN_PROGRESS,
+                    TripSchedule.Status.CANCELLED,
+                },
+                TripSchedule.Status.IN_PROGRESS: {
+                    TripSchedule.Status.COMPLETED,
+                    TripSchedule.Status.CANCELLED,
+                },
+                TripSchedule.Status.COMPLETED: set(),
+                TripSchedule.Status.CANCELLED: set(),
+            }
+            if status not in allowed_transitions[self.instance.status]:
+                raise serializers.ValidationError({
+                    'status': 'This journey status transition is not allowed.'
+                })
+            if status == TripSchedule.Status.IN_PROGRESS and not (
+                departure <= now < arrival
+            ):
+                raise serializers.ValidationError({
+                    'status': 'A journey can start only between its scheduled departure and arrival.'
+                })
+            if status == TripSchedule.Status.COMPLETED and now < arrival:
+                raise serializers.ValidationError({
+                    'status': 'A journey can be completed only after its scheduled arrival.'
+                })
         if route and bus and route.operator_id != bus.operator_id:
             raise serializers.ValidationError({'bus': 'Bus must belong to the route operator.'})
         if route and not route.is_active:
@@ -438,13 +478,18 @@ class TripScheduleSerializer(serializers.ModelSerializer):
                 raise serializers.ValidationError({
                     'destination_stop': 'Destination stop must occur after the boarding stop in route order.'
                 })
-        if getattr(self, 'context', {}).get('operator') and route:
-            operator = self.context['operator']
-            if route.operator_id != operator.id:
+        operator = self.context.get('operator')
+        operator_id = (
+            operator.id
+            if operator is not None
+            else getattr(self.instance, 'operator_id', None)
+        )
+        if route and operator_id:
+            if route.operator_id != operator_id:
                 raise serializers.ValidationError({'route': 'Route must belong to your operator account.'})
-            if bus and bus.operator_id != operator.id:
+            if bus and bus.operator_id != operator_id:
                 raise serializers.ValidationError({'bus': 'Bus must belong to your operator account.'})
-        if bus and departure and arrival:
+        if bus and departure and arrival and status != TripSchedule.Status.CANCELLED:
             overlaps = TripSchedule.objects.filter(
                 bus=bus,
                 departure_at__lt=arrival,

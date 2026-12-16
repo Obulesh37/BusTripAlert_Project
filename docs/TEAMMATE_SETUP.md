@@ -16,7 +16,7 @@ Set-Location backend
 py -3.14 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
-Copy-Item .env.example .env
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 notepad .env
 ```
 
@@ -63,7 +63,7 @@ Open a second PowerShell window:
 ```powershell
 Set-Location <path-to>\BusTripAlert_Project\frontend
 npm ci
-Copy-Item .env.example .env
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 npm run dev
 ```
 

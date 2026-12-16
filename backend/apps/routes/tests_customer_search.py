@@ -239,7 +239,7 @@ class CustomerJourneySearchTests(TestCase):
         stale.save(update_fields=['arrival_at'])
         response = self.search(
             filter='running',
-            date=timezone.localdate().strftime('%Y-%m-%d'),
+            date=timezone.localtime(running.departure_at).date().strftime('%Y-%m-%d'),
         )
         self.assertEqual(response.status_code, 200)
         self.assertEqual([item['id'] for item in response.data['data']['journeys']], [running.id])

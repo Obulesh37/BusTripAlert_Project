@@ -6,6 +6,7 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
 from apps.geography.models import BusStop
+from apps.operators.models import OperatorProfile
 from apps.routes.models import Route, RouteStop
 
 
@@ -20,6 +21,10 @@ class Command(BaseCommand):
         parser.add_argument(
             '--geography-path',
             default=str(Path(__file__).resolve().parents[4] / 'data' / 'geography'),
+        )
+        parser.add_argument(
+            '--operator-license-number',
+            help='Explicitly assign imported routes to this approved operator.',
         )
 
     @transaction.atomic
@@ -43,6 +48,19 @@ class Command(BaseCommand):
             options['geography_path'],
             verbosity=0,
         )
+        operator = None
+        if options['operator_license_number']:
+            operator = OperatorProfile.objects.select_related('user').filter(
+                license_number=options['operator_license_number'].strip(),
+                approval_status=OperatorProfile.ApprovalStatus.APPROVED,
+                user__is_active=True,
+                user__role='OPERATOR',
+            ).first()
+            if operator is None:
+                raise CommandError(
+                    'The requested operator license must match an active, approved operator.'
+                )
+
         counts = {'created': 0, 'updated': 0, 'skipped': 0, 'failed': 0}
         routes = {}
         stops_by_route = {}
@@ -70,6 +88,26 @@ class Command(BaseCommand):
                 'geometry_source_name': row.get('geometry_source_name', ''),
                 'is_active': True,
             }
+            existing_route = Route.objects.filter(
+                unique_identifier=row['unique_identifier'],
+            ).first()
+            if operator is not None:
+                if existing_route and existing_route.operator_id not in (None, operator.pk):
+                    raise CommandError(
+                        f"Route {row['unique_identifier']} is already assigned to another operator."
+                    )
+                if existing_route and existing_route.operator_id is None:
+                    if self._has_admin_decision(existing_route):
+                        raise CommandError(
+                            f"Route {row['unique_identifier']} has administrator decisions; "
+                            'ownership cannot be assigned by import.'
+                        )
+                    if existing_route.schedules.exists():
+                        raise CommandError(
+                            f"Route {row['unique_identifier']} is already used by journeys; "
+                            'ownership cannot be changed by import.'
+                        )
+                defaults['operator'] = operator
             route, result = self._candidate(
                 Route,
                 {'unique_identifier': row['unique_identifier']},

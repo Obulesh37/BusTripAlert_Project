@@ -9,6 +9,7 @@ from datetime import timedelta
 from pathlib import Path
 
 from django.core.exceptions import ImproperlyConfigured
+from corsheaders.defaults import default_headers
 from dotenv import load_dotenv
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
@@ -49,6 +50,7 @@ CORS_ALLOWED_ORIGINS = _get_list_env(
     'http://localhost:5173,http://127.0.0.1:5173',
 )
 CORS_ALLOW_CREDENTIALS = True
+CORS_ALLOW_HEADERS = (*default_headers, 'x-refresh-token-transport')
 
 
 # Application definition
@@ -218,12 +220,29 @@ PASSWORD_RESET_TIMEOUT = int(os.environ.get('PASSWORD_RESET_TIMEOUT', '3600'))
 
 
 # Cache Configuration (used for login rate limiting and DRF throttling)
-CACHES = {
-    'default': {
-        'BACKEND': 'django.core.cache.backends.locmem.LocMemCache',
-        'LOCATION': 'bustripalert-default-cache',
+REDIS_URL = os.environ.get('REDIS_URL', '').strip()
+if REDIS_URL:
+    if not REDIS_URL.startswith(('redis://', 'rediss://', 'unix://')):
+        raise ImproperlyConfigured('REDIS_URL must use redis://, rediss://, or unix://.')
+    CACHES = {
+        'default': {
+            'BACKEND': 'django.core.cache.backends.redis.RedisCache',
+            'LOCATION': REDIS_URL,
+            'KEY_PREFIX': 'bustripalert',
+            'TIMEOUT': 300,
+        }
     }
-}
+elif DEBUG:
+    CACHES = {
+        'default': {
+            'BACKEND': 'django.core.cache.backends.locmem.LocMemCache',
+            'LOCATION': 'bustripalert-default-cache',
+        }
+    }
+else:
+    raise ImproperlyConfigured(
+        'REDIS_URL is required when DEBUG=False so authentication limits are shared across workers.'
+    )
 
 
 # Rate Limiting Settings
@@ -239,6 +258,21 @@ SESSION_EXPIRE_AT_BROWSER_CLOSE = False
 
 CSRF_COOKIE_HTTPONLY = False  # Allows authenticated JS clients on same origin to attach X-CSRFToken
 CSRF_COOKIE_SAMESITE = 'Lax'
+JWT_REFRESH_COOKIE_NAME = 'bta_refresh_token'
+JWT_REFRESH_COOKIE_PATH = '/api/'
+JWT_REFRESH_COOKIE_SAMESITE = os.environ.get('JWT_REFRESH_COOKIE_SAMESITE', 'Lax')
+JWT_REFRESH_COOKIE_SECURE = _get_bool_env(
+    'JWT_REFRESH_COOKIE_SECURE',
+    default=not DEBUG,
+)
+if JWT_REFRESH_COOKIE_SAMESITE not in ('Strict', 'Lax', 'None'):
+    raise ImproperlyConfigured(
+        'JWT_REFRESH_COOKIE_SAMESITE must be Strict, Lax, or None.'
+    )
+if JWT_REFRESH_COOKIE_SAMESITE == 'None' and not JWT_REFRESH_COOKIE_SECURE:
+    raise ImproperlyConfigured(
+        'JWT_REFRESH_COOKIE_SECURE must be true when SameSite=None.'
+    )
 
 SECURE_CONTENT_TYPE_NOSNIFF = True
 X_FRAME_OPTIONS = 'DENY'

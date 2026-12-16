@@ -40,6 +40,14 @@ class BusListCreateAPIView(APIView):
 class BusDetailAPIView(APIView):
     permission_classes = [IsAuthenticated]
 
+    def get_permissions(self):
+        if (
+            self.request.method in ('PATCH', 'PUT', 'DELETE')
+            and not getattr(self.request.user, 'is_admin_role', False)
+        ):
+            return [IsAuthenticated(), IsOperator(), IsApprovedOperator()]
+        return super().get_permissions()
+
     def _get_bus(self, request, pk):
         bus = Bus.objects.select_related('operator', 'operator__user').filter(pk=pk).first()
         if bus is None:
@@ -130,6 +138,14 @@ class FleetListCreateAPIView(APIView):
 
 class FleetDetailAPIView(APIView):
     permission_classes = [IsAuthenticated]
+
+    def get_permissions(self):
+        if (
+            self.request.method in ('PATCH', 'PUT', 'DELETE')
+            and not getattr(self.request.user, 'is_admin_role', False)
+        ):
+            return [IsAuthenticated(), IsOperator(), IsApprovedOperator()]
+        return super().get_permissions()
 
     def _get_fleet(self, request, pk):
         fleet = Fleet.objects.select_related('operator', 'operator__user').prefetch_related('buses').filter(pk=pk).first()

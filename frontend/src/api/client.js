@@ -1,10 +1,17 @@
 import axios from 'axios';
 
 export const API_BASE_URL =
-  import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000';
+  import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000';
 
 const ACCESS_KEY = 'bta_access_token';
 const REFRESH_KEY = 'bta_refresh_token';
+const REFRESH_TRANSPORT_HEADER = 'X-Refresh-Token-Transport';
+
+let accessToken = localStorage.getItem(ACCESS_KEY) || '';
+let legacyRefreshToken = localStorage.getItem(REFRESH_KEY) || '';
+let csrfToken = '';
+localStorage.removeItem(ACCESS_KEY);
+localStorage.removeItem(REFRESH_KEY);
 
 const authListeners = new Set();
 
@@ -18,28 +25,79 @@ function emitAuthEvent(event) {
 }
 
 export function getAccessToken() {
-  return localStorage.getItem(ACCESS_KEY) || '';
+  return accessToken;
 }
 
 export function getRefreshToken() {
-  return localStorage.getItem(REFRESH_KEY) || '';
+  return legacyRefreshToken;
 }
 
 export function setTokens({ access, refresh }) {
-  if (access) localStorage.setItem(ACCESS_KEY, access);
-  if (refresh) localStorage.setItem(REFRESH_KEY, refresh);
+  if (access) accessToken = access;
+  legacyRefreshToken = refresh || '';
+  localStorage.removeItem(ACCESS_KEY);
+  localStorage.removeItem(REFRESH_KEY);
   emitAuthEvent({ type: 'TOKENS_UPDATED', access, refresh });
 }
 
 export function clearTokens() {
+  accessToken = '';
+  legacyRefreshToken = '';
   localStorage.removeItem(ACCESS_KEY);
   localStorage.removeItem(REFRESH_KEY);
   emitAuthEvent({ type: 'TOKENS_CLEARED' });
 }
 
+async function getCsrfToken() {
+  if (!csrfToken) {
+    const response = await axios.get(
+      `${API_BASE_URL}/api/v1/accounts/csrf/`,
+      { withCredentials: true }
+    );
+    csrfToken = response.data?.data?.csrf_token || '';
+    if (!csrfToken) {
+      throw new Error('CSRF token response was empty.');
+    }
+  }
+  return csrfToken;
+}
+
+async function cookieAuthConfig(extraHeaders = {}) {
+  return {
+    withCredentials: true,
+    headers: {
+      'X-CSRFToken': await getCsrfToken(),
+      [REFRESH_TRANSPORT_HEADER]: 'cookie',
+      ...extraHeaders,
+    },
+  };
+}
+
+async function refreshAccessToken(refresh = '') {
+  const refreshRequest = async () => {
+    const response = await axios.post(
+      `${API_BASE_URL}/api/v1/accounts/token/refresh/`,
+      refresh ? { refresh } : {},
+      await cookieAuthConfig()
+    );
+    const access = response.data?.data?.access;
+    if (!access) {
+      throw new Error('Refresh response missing access token.');
+    }
+    setTokens({ access });
+    return { response, access };
+  };
+
+  if (typeof navigator !== 'undefined' && navigator.locks?.request) {
+    return navigator.locks.request('bta-jwt-refresh', refreshRequest);
+  }
+  return refreshRequest();
+}
+
 const apiClient = axios.create({
   baseURL: API_BASE_URL,
   timeout: 15000,
+  withCredentials: true,
   headers: {
     'Content-Type': 'application/json',
   },
@@ -79,6 +137,13 @@ apiClient.interceptors.request.use(
       config.headers = config.headers || {};
       config.headers.Authorization = `Bearer ${token}`;
     }
+    if (
+      csrfToken &&
+      !['get', 'head', 'options'].includes((config.method || 'get').toLowerCase())
+    ) {
+      config.headers = config.headers || {};
+      config.headers['X-CSRFToken'] = csrfToken;
+    }
     return config;
   },
   (error) => Promise.reject(error)
@@ -99,17 +164,12 @@ apiClient.interceptors.response.use(
       return Promise.reject(error);
     }
 
-    const refreshToken = getRefreshToken();
-    if (!refreshToken) {
-      clearTokens();
-      return Promise.reject(error);
-    }
-
     if (isRefreshing) {
       return new Promise((resolve, reject) => {
         failedQueue.push({ resolve, reject });
       })
         .then((newToken) => {
+          originalRequest.headers = originalRequest.headers || {};
           originalRequest.headers.Authorization = `Bearer ${newToken}`;
           return apiClient(originalRequest);
         })
@@ -120,22 +180,16 @@ apiClient.interceptors.response.use(
     isRefreshing = true;
 
     try {
-      const refreshResp = await axios.post(
-        `${API_BASE_URL}/api/v1/accounts/token/refresh/`,
-        { refresh: refreshToken },
-        { headers: { 'Content-Type': 'application/json' } }
-      );
-      const { access, refresh } = refreshResp.data?.data || {};
-      if (!access) {
-        throw new Error('Refresh response missing access token.');
-      }
-      setTokens({ access, refresh: refresh || refreshToken });
+      const { access } = await refreshAccessToken(getRefreshToken());
       processQueue(null, access);
+      originalRequest.headers = originalRequest.headers || {};
       originalRequest.headers.Authorization = `Bearer ${access}`;
       return apiClient(originalRequest);
     } catch (refreshError) {
       processQueue(refreshError, null);
-      clearTokens();
+      if ([400, 401].includes(refreshError.response?.status)) {
+        clearTokens();
+      }
       return Promise.reject(refreshError);
     } finally {
       isRefreshing = false;
@@ -148,10 +202,18 @@ export const healthApi = {
 };
 
 export const authApi = {
-  login: (payload) => apiClient.post('/api/v1/accounts/token/', payload),
-  refreshToken: (refresh) =>
-    apiClient.post('/api/v1/accounts/token/refresh/', { refresh }),
-  logout: (refresh) => apiClient.post('/api/v1/accounts/logout/', { refresh }),
+  login: async (payload) =>
+    apiClient.post('/api/v1/accounts/token/', payload, await cookieAuthConfig()),
+  refreshToken: async (refresh = '') => {
+    const { response } = await refreshAccessToken(refresh);
+    return response;
+  },
+  logout: async (refresh = '') =>
+    apiClient.post(
+      '/api/v1/accounts/logout/',
+      refresh ? { refresh } : {},
+      await cookieAuthConfig()
+    ),
   registerPassenger: (payload) => apiClient.post('/api/v1/accounts/register/', payload),
   getProfile: () => apiClient.get('/api/v1/accounts/profile/'),
   updateProfile: (payload) => apiClient.patch('/api/v1/accounts/profile/update/', payload),
@@ -176,10 +238,12 @@ export const operatorApi = {
 };
 
 export const demoApi = {
-  login: (payload, internalKey) =>
-    apiClient.post('/api/v1/demo/login/', payload, {
-      headers: internalKey ? { 'X-Demo-Internal-Key': internalKey } : {},
-    }),
+  login: async (payload, internalKey) =>
+    apiClient.post(
+      '/api/v1/demo/login/',
+      payload,
+      await cookieAuthConfig(internalKey ? { 'X-Demo-Internal-Key': internalKey } : {})
+    ),
   getStatus: () => apiClient.get('/api/v1/demo/status/'),
 };
 
@@ -227,7 +291,10 @@ export const routeApi = {
     apiClient.delete(`/api/v1/routes/${routeId}/stops/${stopId}/`),
   reorderStops: (routeId, stopIds) =>
     apiClient.post(`/api/v1/routes/${routeId}/stops/reorder/`, { stop_ids: stopIds }),
-  listSchedules: () => apiClient.get('/api/v1/routes/schedules/'),
+  listSchedules: (page = 1, pageSize = 50) =>
+    apiClient.get('/api/v1/routes/schedules/', {
+      params: { page, page_size: pageSize },
+    }),
   createSchedule: (payload) => apiClient.post('/api/v1/routes/schedules/', payload),
   updateSchedule: (id, payload) => apiClient.patch(`/api/v1/routes/schedules/${id}/`, payload),
   removeSchedule: (id) => apiClient.delete(`/api/v1/routes/schedules/${id}/`),
@@ -240,7 +307,10 @@ export const customerJourneyApi = {
 };
 
 export const journeyApi = {
-  list: () => apiClient.get('/api/v1/operator/journeys/'),
+  list: (page = 1, pageSize = 50) =>
+    apiClient.get('/api/v1/operator/journeys/', {
+      params: { page, page_size: pageSize },
+    }),
   detail: (id) => apiClient.get(`/api/v1/operator/journeys/${id}/`),
   create: (payload) => apiClient.post('/api/v1/operator/journeys/', payload),
   update: (id, payload) => apiClient.patch(`/api/v1/operator/journeys/${id}/`, payload),

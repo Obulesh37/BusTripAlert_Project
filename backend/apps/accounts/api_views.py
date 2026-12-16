@@ -4,6 +4,7 @@ import hmac
 
 from django.conf import settings
 from django.contrib.auth import login, logout, update_session_auth_hash
+from django.middleware.csrf import CsrfViewMiddleware, get_token
 from django.urls import reverse
 from rest_framework import status
 from rest_framework.permissions import AllowAny, IsAuthenticated
@@ -29,6 +30,9 @@ from apps.accounts.serializers import (
     UserPublicSerializer,
     issue_jwt_tokens_for_user,
 )
+
+REFRESH_TRANSPORT_HEADER = 'X-Refresh-Token-Transport'
+COOKIE_TRANSPORT_VALUE = 'cookie'
 
 
 def api_success(message: str, data=None, status_code: int = status.HTTP_200_OK) -> Response:
@@ -79,6 +83,54 @@ def _build_auth_payload(user: User) -> dict:
         'refresh': tokens['refresh'],
         'tokens': tokens,
     }
+
+
+def _uses_cookie_refresh(request) -> bool:
+    return request.headers.get(REFRESH_TRANSPORT_HEADER, '').lower() == COOKIE_TRANSPORT_VALUE
+
+
+def _cookie_transport_csrf_error(request):
+    if not _uses_cookie_refresh(request):
+        return None
+    django_request = request._request
+    middleware = CsrfViewMiddleware(lambda _request: None)
+    return middleware.process_view(
+        django_request,
+        lambda _request: None,
+        (),
+        {},
+    )
+
+
+def _set_refresh_cookie(response, refresh_token: str) -> None:
+    lifetime = settings.SIMPLE_JWT['REFRESH_TOKEN_LIFETIME']
+    response.set_cookie(
+        settings.JWT_REFRESH_COOKIE_NAME,
+        str(refresh_token),
+        max_age=int(lifetime.total_seconds()),
+        httponly=True,
+        secure=settings.JWT_REFRESH_COOKIE_SECURE,
+        samesite=settings.JWT_REFRESH_COOKIE_SAMESITE,
+        path=settings.JWT_REFRESH_COOKIE_PATH,
+    )
+
+
+def _delete_refresh_cookie(response) -> None:
+    response.delete_cookie(
+        settings.JWT_REFRESH_COOKIE_NAME,
+        path=settings.JWT_REFRESH_COOKIE_PATH,
+        samesite=settings.JWT_REFRESH_COOKIE_SAMESITE,
+    )
+
+
+def _apply_cookie_refresh_transport(response, request) -> None:
+    if not _uses_cookie_refresh(request):
+        return
+    payload = response.data.get('data', {})
+    refresh = payload.pop('refresh', None)
+    payload.pop('tokens', None)
+    if refresh:
+        _set_refresh_cookie(response, refresh)
 
 
 def _authenticate_email_login(request, serializer_cls=LoginSerializer):
@@ -139,16 +191,21 @@ class LoginAPIView(APIView):
     permission_classes = [AllowAny]
 
     def post(self, request):
+        csrf_error = _cookie_transport_csrf_error(request)
+        if csrf_error is not None:
+            return csrf_error
         user, error_response = _authenticate_email_login(request, LoginSerializer)
         if error_response is not None:
             return error_response
 
         login(request, user)
-        return api_success(
+        response = api_success(
             message='Login successful.',
             data=_build_auth_payload(user),
             status_code=status.HTTP_200_OK,
         )
+        _apply_cookie_refresh_transport(response, request)
+        return response
 
 
 class JWTTokenObtainAPIView(APIView):
@@ -157,15 +214,20 @@ class JWTTokenObtainAPIView(APIView):
     permission_classes = [AllowAny]
 
     def post(self, request):
+        csrf_error = _cookie_transport_csrf_error(request)
+        if csrf_error is not None:
+            return csrf_error
         user, error_response = _authenticate_email_login(request, LoginSerializer)
         if error_response is not None:
             return error_response
 
-        return api_success(
+        response = api_success(
             message='JWT token issued successfully.',
             data=_build_auth_payload(user),
             status_code=status.HTTP_200_OK,
         )
+        _apply_cookie_refresh_transport(response, request)
+        return response
 
 
 class JWTTokenRefreshAPIView(APIView):
@@ -174,23 +236,37 @@ class JWTTokenRefreshAPIView(APIView):
     permission_classes = [AllowAny]
 
     def post(self, request):
-        refresh_raw = request.data.get('refresh')
+        csrf_error = _cookie_transport_csrf_error(request)
+        if csrf_error is not None:
+            return csrf_error
+        cookie_transport = _uses_cookie_refresh(request)
+        refresh_raw = (
+            request.COOKIES.get(settings.JWT_REFRESH_COOKIE_NAME)
+            if cookie_transport
+            else None
+        ) or request.data.get('refresh')
         if not refresh_raw:
-            return api_error(
+            response = api_error(
                 message='Refresh token is required.',
                 errors={'refresh': ['This field is required.']},
                 status_code=status.HTTP_400_BAD_REQUEST,
             )
+            if cookie_transport:
+                _delete_refresh_cookie(response)
+            return response
 
         try:
             token_obj = RefreshToken(refresh_raw)
             user_id = token_obj.get('user_id')
             user = User.objects.filter(pk=user_id, is_active=True).first()
             if user is None:
-                return api_error(
+                response = api_error(
                     message='Token belongs to an inactive or missing account.',
                     status_code=status.HTTP_401_UNAUTHORIZED,
                 )
+                if cookie_transport:
+                    _delete_refresh_cookie(response)
+                return response
 
             if request.user.is_authenticated and request.user.pk != user.pk:
                 return api_error(
@@ -201,21 +277,30 @@ class JWTTokenRefreshAPIView(APIView):
             serializer = TokenRefreshSerializer(data={'refresh': refresh_raw})
             serializer.is_valid(raise_exception=True)
         except (TokenError, InvalidToken) as exc:
-            return api_error(
+            response = api_error(
                 message='Refresh token is invalid or expired.',
                 errors={'detail': str(exc)},
                 status_code=status.HTTP_401_UNAUTHORIZED,
             )
+            if cookie_transport:
+                _delete_refresh_cookie(response)
+            return response
 
         validated = serializer.validated_data
-        return api_success(
+        response_data = {'access': validated['access']}
+        if not cookie_transport:
+            response_data['refresh'] = validated.get('refresh', refresh_raw)
+        response = api_success(
             message='Token refreshed successfully.',
-            data={
-                'access': validated['access'],
-                'refresh': validated.get('refresh', refresh_raw),
-            },
+            data=response_data,
             status_code=status.HTTP_200_OK,
         )
+        if cookie_transport:
+            _set_refresh_cookie(
+                response,
+                validated.get('refresh', refresh_raw),
+            )
+        return response
 
 
 class ProtectedDemoLoginAPIView(APIView):
@@ -224,6 +309,9 @@ class ProtectedDemoLoginAPIView(APIView):
     permission_classes = [AllowAny]
 
     def post(self, request):
+        csrf_error = _cookie_transport_csrf_error(request)
+        if csrf_error is not None:
+            return csrf_error
         if not getattr(settings, 'DEMO_LOGIN_ENABLED', False):
             return api_error(
                 message='Internal demo login is disabled in this environment.',
@@ -258,11 +346,13 @@ class ProtectedDemoLoginAPIView(APIView):
         payload = _build_auth_payload(user)
         payload['internal_demo'] = True
         payload['dashboard_url'] = reverse('demo:dashboard')
-        return api_success(
+        response = api_success(
             message='Protected internal demo login successful.',
             data=payload,
             status_code=status.HTTP_200_OK,
         )
+        _apply_cookie_refresh_transport(response, request)
+        return response
 
 
 class LogoutAPIView(APIView):
@@ -270,19 +360,52 @@ class LogoutAPIView(APIView):
 
     permission_classes = [IsAuthenticated]
 
+    def get_permissions(self):
+        if _uses_cookie_refresh(self.request):
+            return [AllowAny()]
+        return super().get_permissions()
+
     def post(self, request):
-        refresh_token = request.data.get('refresh') if isinstance(request.data, dict) else None
+        csrf_error = _cookie_transport_csrf_error(request)
+        if csrf_error is not None:
+            return csrf_error
+        cookie_transport = _uses_cookie_refresh(request)
+        refresh_token = (
+            request.COOKIES.get(settings.JWT_REFRESH_COOKIE_NAME)
+            if cookie_transport
+            else None
+        )
+        if not refresh_token and isinstance(request.data, dict):
+            refresh_token = request.data.get('refresh')
         if refresh_token:
             try:
                 token = RefreshToken(refresh_token)
-                if str(token.get('user_id')) == str(request.user.pk):
+                if (
+                    not request.user.is_authenticated
+                    or str(token.get('user_id')) == str(request.user.pk)
+                ):
                     token.blacklist()
             except TokenError:
                 pass
         logout(request)
-        return api_success(
+        response = api_success(
             message='Logout successful. Session and token state cleared.',
             status_code=status.HTTP_200_OK,
+        )
+        if cookie_transport:
+            _delete_refresh_cookie(response)
+        return response
+
+
+class CsrfTokenAPIView(APIView):
+    """Return a masked CSRF token for cross-origin cookie-auth requests."""
+
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        return api_success(
+            'CSRF token retrieved successfully.',
+            {'csrf_token': get_token(request._request)},
         )
 
 

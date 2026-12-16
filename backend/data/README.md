@@ -72,6 +72,25 @@ python manage.py validate_route_data
 python manage.py import_route_data
 ```
 
+Route imports are unowned by default. On an isolated local/staging database,
+an administrator may explicitly assign every imported route in a reviewed
+file to one active, approved operator profile by its exact license number:
+
+```powershell
+python manage.py import_route_data C:\path\to\reviewed\routes `
+  --geography-path C:\path\to\reviewed\geography `
+  --operator-license-number REPLACE_WITH_APPROVED_OPERATOR_LICENSE
+```
+
+Replace the final placeholder with the profile's exact license number. Use
+this only when every route in that input is genuinely operated by that
+profile. Split files by operator or create routes through the operator
+workflow when ownership differs. The command rejects unknown, inactive, or
+unapproved operators, cross-operator reassignment, and assignment of
+administrator-decided or journey-used unowned routes. It never approves or
+verifies a route. An administrator must still review all source evidence,
+verify the route and every stop, then approve an eligible route.
+
 The validator checks schema, source evidence, duplicate identities,
 relationships, coordinates, route-stop references and ordering. Routes with
 incomplete stop coverage are reported as candidates and can be imported, but
