@@ -8,6 +8,9 @@ frontend/.env
 # Node / React / Vite
 node_modules/
 frontend/dist/
+coverage/
+.coverage
+htmlcov/
 
 # Python
 __pycache__/
