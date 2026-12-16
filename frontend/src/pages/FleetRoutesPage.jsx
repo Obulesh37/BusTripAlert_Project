@@ -127,6 +127,30 @@ export default function FleetRoutesPage() {
     }
   };
 
+  const removeBusFromFleet = async (fleetId, busId) => {
+    setError('');
+    setMessage('');
+    try {
+      await fleetApi.removeBus(fleetId, busId);
+      setMessage('Bus removed from fleet successfully.');
+      await load();
+    } catch (err) {
+      setError(extractApiErrorMessage(err, 'Could not remove bus from fleet.'));
+    }
+  };
+
+  const deactivateFleet = async (fleetId) => {
+    setError('');
+    setMessage('');
+    try {
+      await fleetApi.removeFleet(fleetId);
+      setMessage('Fleet deactivated successfully.');
+      await load();
+    } catch (err) {
+      setError(extractApiErrorMessage(err, 'Could not deactivate fleet.'));
+    }
+  };
+
   const createRoute = async (event) => {
     event.preventDefault();
     setError('');
@@ -346,9 +370,24 @@ export default function FleetRoutesPage() {
             <h2 className="h5 fw-bold">Fleets ({fleets.length})</h2>
             {fleets.map((item) => (
               <div className="border-bottom py-2" key={item.id}>
-                <strong>{item.name}</strong> - {item.description || 'No description'}
-                <span className="badge text-bg-secondary ms-2">{item.status}</span>
-                <div className="small text-muted">{item.buses?.length || 0} assigned buses</div>
+                <div className="d-flex justify-content-between align-items-center gap-2">
+                  <div>
+                    <strong>{item.name}</strong> - {item.description || 'No description'}
+                    <span className="badge text-bg-secondary ms-2">{item.status}</span>
+                    <div className="small text-muted">{item.buses?.length || 0} assigned buses</div>
+                  </div>
+                  {user?.role === 'OPERATOR' && item.is_active && (
+                    <button type="button" className="btn btn-sm btn-outline-danger" onClick={() => deactivateFleet(item.id)}>Deactivate</button>
+                  )}
+                </div>
+                {item.buses?.map((assignedBus) => (
+                  <div className="small d-flex justify-content-between align-items-center border-top mt-2 pt-2" key={assignedBus.id}>
+                    <span>{assignedBus.registration_number}</span>
+                    {user?.role === 'OPERATOR' && (
+                      <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => removeBusFromFleet(item.id, assignedBus.id)}>Remove</button>
+                    )}
+                  </div>
+                ))}
               </div>
             ))}
             {fleets.length === 0 && <p className="text-muted mb-0">No fleets registered.</p>}

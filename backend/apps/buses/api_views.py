@@ -191,6 +191,12 @@ class FleetBusAssignmentAPIView(APIView):
         bus = Bus.objects.filter(pk=bus_id, operator=fleet.operator).first()
         if bus is None:
             return api_error('Bus not found or not owned by this operator.', status_code=404)
+        if not bus.is_active or bus.status not in (Bus.Status.ACTIVE,):
+            return api_error(
+                'Only active buses can be assigned to fleets.',
+                {'bus_id': ['Bus is inactive or unavailable.']},
+                400,
+            )
         fleet.buses.add(bus)
         return api_success('Bus assigned to fleet.', {'fleet': FleetSerializer(fleet).data})
 

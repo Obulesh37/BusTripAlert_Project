@@ -164,3 +164,25 @@ class BusAPITests(TestCase):
             format='json',
         )
         self.assertEqual(response.status_code, 404)
+
+    def test_inactive_bus_cannot_be_assigned_to_fleet(self):
+        bus = Bus.objects.create(
+            operator=self.profile,
+            registration_number='TS 01 AB 5001',
+            name='Inactive Fleet Bus',
+            total_seats=30,
+            status=Bus.Status.UNAVAILABLE,
+            is_active=False,
+        )
+        fleet = Fleet.objects.create(
+            operator=self.profile,
+            name='Restricted Fleet',
+        )
+        self.client_api.force_authenticate(user=self.operator)
+        response = self.client_api.post(
+            f'/api/v1/buses/fleets/{fleet.id}/buses/',
+            {'bus_id': bus.id},
+            format='json',
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(fleet.buses.filter(pk=bus.pk).exists())

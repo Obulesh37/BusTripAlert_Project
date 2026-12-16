@@ -59,6 +59,8 @@ class BusSerializer(serializers.ModelSerializer):
     def validate_route(self, route):
         if route is None:
             return None
+        if not route.is_active:
+            raise serializers.ValidationError('Inactive routes cannot be assigned to buses.')
         if route.approval_status != Route.ApprovalStatus.APPROVED:
             raise serializers.ValidationError('Only approved routes can be assigned to buses.')
         if not route.eligibility()['eligible']:

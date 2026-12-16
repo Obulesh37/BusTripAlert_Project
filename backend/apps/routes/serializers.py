@@ -393,6 +393,10 @@ class TripScheduleSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError({'departure_at': 'Departure must be in the future.'})
         if route and bus and route.operator_id != bus.operator_id:
             raise serializers.ValidationError({'bus': 'Bus must belong to the route operator.'})
+        if route and not route.is_active:
+            raise serializers.ValidationError({'route': 'Inactive routes cannot be scheduled.'})
+        if bus and (not bus.is_active or bus.status != bus.Status.ACTIVE):
+            raise serializers.ValidationError({'bus': 'Only active buses can be scheduled.'})
         if getattr(self, 'context', {}).get('operator') and route:
             operator = self.context['operator']
             if route.operator_id != operator.id:

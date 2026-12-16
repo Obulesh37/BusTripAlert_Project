@@ -465,6 +465,23 @@ class ScheduleDetailAPIView(APIView):
         serializer = TripScheduleSerializer(schedule, data=request.data, partial=partial, context=context)
         if not serializer.is_valid():
             return api_error('Schedule update failed.', serializer.errors, 400)
+        route = serializer.validated_data.get('route', schedule.route)
+        bus = serializer.validated_data.get('bus', schedule.bus)
+        if (
+            route.approval_status != Route.ApprovalStatus.APPROVED
+            or not route.eligibility()['eligible']
+        ):
+            return api_error(
+                'Schedules can only use routes approved and eligible for journey creation.',
+                {'route': ['Route is not approved and eligible.']},
+                400,
+            )
+        if not bus.is_active or bus.status != bus.Status.ACTIVE:
+            return api_error(
+                'Schedules can only use active buses.',
+                {'bus': ['Bus is inactive or unavailable.']},
+                400,
+            )
         serializer.save()
         return api_success('Schedule updated successfully.', {'schedule': serializer.data})
 

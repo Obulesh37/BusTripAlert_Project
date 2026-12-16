@@ -92,3 +92,18 @@ class RouteAndScheduleAPITests(TestCase):
             'fare': '100',
         }, format='json')
         self.assertEqual(response.status_code, 400)
+
+    def test_schedule_rejects_inactive_bus(self):
+        self.bus.status = Bus.Status.UNAVAILABLE
+        self.bus.is_active = False
+        self.bus.save(update_fields=['status', 'is_active'])
+        departure = timezone.now() + timedelta(days=2)
+        self.client_api.force_authenticate(user=self.operator)
+        response = self.client_api.post('/api/v1/routes/schedules/', {
+            'route': self.route.id,
+            'bus': self.bus.id,
+            'departure_at': departure.isoformat(),
+            'arrival_at': (departure + timedelta(hours=1)).isoformat(),
+            'fare': '100',
+        }, format='json')
+        self.assertEqual(response.status_code, 400)
