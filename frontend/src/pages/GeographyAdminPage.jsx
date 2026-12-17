@@ -43,6 +43,8 @@ export default function GeographyAdminPage() {
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [verifying, setVerifying] = useState(false);
 
   const load = async () => {
     setLoading(true);
@@ -99,6 +101,7 @@ export default function GeographyAdminPage() {
     event.preventDefault();
     setError('');
     setMessage('');
+    setSaving(true);
     const payload = { ...record };
     for (const key of ['country', 'state', 'district', 'city', 'locality']) {
       if (payload[key]) payload[key] = Number(payload[key]);
@@ -118,6 +121,8 @@ export default function GeographyAdminPage() {
       await load();
     } catch (err) {
       setError(extractApiErrorMessage(err, 'Could not save this geography record.'));
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -126,6 +131,7 @@ export default function GeographyAdminPage() {
     if (!verifyRecord) return;
     setError('');
     setMessage('');
+    setVerifying(true);
     try {
       const payload = {
         provenance_name: provenanceName,
@@ -152,12 +158,15 @@ export default function GeographyAdminPage() {
       await load();
     } catch (err) {
       setError(extractApiErrorMessage(err, 'Could not verify this record.'));
+    } finally {
+      setVerifying(false);
     }
   };
 
   const rejectRecord = async (item) => {
     const reason = window.prompt('Enter the administrative rejection reason');
     if (!reason?.trim()) return;
+    if (!window.confirm(`Reject "${item.name}"?`)) return;
     setError('');
     setMessage('');
     try {
@@ -173,8 +182,9 @@ export default function GeographyAdminPage() {
 
   const relationField = (field, title, list, labelFn, required = true) => (
     <div className="col-md-6" key={field}>
-      <label className="form-label">{title}</label>
+      <label className="form-label" htmlFor={`geography-${field}`}>{title}</label>
       <select
+        id={`geography-${field}`}
         className="form-select"
         required={required}
         value={record[field]}
@@ -200,20 +210,20 @@ export default function GeographyAdminPage() {
   );
 
   return (
-    <div className="container py-4">
+    <div className="container py-4" aria-busy={loading}>
       <div className="bta-hero-banner mb-4">
         <span className="badge bg-warning text-dark mb-2">Administrator</span>
         <h1 className="h3 fw-bold mb-1">Geography Master Management</h1>
-        <p className="mb-0 text-white-50">Curate records with explicit source and GPS evidence.</p>
+        <p className="mb-0 text-white-50">Review sourced geography records before they become eligible for service use.</p>
       </div>
-      {error && <div className="alert alert-danger">{error}</div>}
-      {message && <div className="alert alert-success">{message}</div>}
+      {error && <div className="alert alert-danger" role="alert">{error}</div>}
+      {message && <div className="alert alert-success" role="status">{message}</div>}
 
       <div className="bta-card p-4 mb-4">
         <div className="row g-3">
           <div className="col-md-5">
-            <label className="form-label fw-semibold">Geography type</label>
-            <select className="form-select" value={resource} onChange={(event) => {
+            <label className="form-label" htmlFor="geography-resource">Geography type</label>
+            <select id="geography-resource" className="form-select" value={resource} onChange={(event) => {
               setResource(event.target.value);
               setEditing(null);
               setVerifyRecord(null);
@@ -237,7 +247,7 @@ export default function GeographyAdminPage() {
         <div className="col-lg-7">
           <div className="bta-card p-4">
             <h2 className="h5 fw-bold">{labels[resource]} records ({records.length})</h2>
-            {loading && <p className="text-muted">Loading database records...</p>}
+            {loading && <p className="text-muted" role="status">Loading geography records…</p>}
             <div className="table-responsive">
               <table className="table table-sm align-middle">
                 <thead><tr><th>Name</th><th>Parent</th><th>Verification</th><th>Actions</th></tr></thead>
@@ -282,7 +292,7 @@ export default function GeographyAdminPage() {
                   ))}
                 </tbody>
               </table>
-              {!records.length && !loading && <p className="text-muted mb-0">No records found.</p>}
+              {!records.length && !loading && !error && <p className="text-muted mb-0">No records found for this geography type.</p>}
             </div>
           </div>
         </div>
@@ -304,18 +314,18 @@ export default function GeographyAdminPage() {
                 )}
                 {resource === 'states' && (
                   <div className="col-md-4">
-                    <label className="form-label">ISO Code</label>
-                    <input className="form-control" value={record.code} onChange={(e) => setRecord({ ...record, code: e.target.value })} required />
+                  <label className="form-label" htmlFor="geography-code">ISO code</label>
+                  <input id="geography-code" className="form-control" value={record.code} onChange={(e) => setRecord({ ...record, code: e.target.value })} required />
                   </div>
                 )}
                 <div className="col-md-8">
-                  <label className="form-label">Name</label>
-                  <input className="form-control" value={record.name} onChange={(e) => setRecord({ ...record, name: e.target.value })} required />
+                  <label className="form-label" htmlFor="geography-name">Name</label>
+                  <input id="geography-name" className="form-control" value={record.name} onChange={(e) => setRecord({ ...record, name: e.target.value })} maxLength="150" required />
                 </div>
                 {['cities', 'locations'].includes(resource) && (
                   <div className="col-md-4">
-                    <label className="form-label">Kind</label>
-                    <select className="form-select" value={record.kind} onChange={(e) => setRecord({ ...record, kind: e.target.value })}>
+                    <label className="form-label" htmlFor="geography-kind">Kind</label>
+                    <select id="geography-kind" className="form-select" value={record.kind} onChange={(e) => setRecord({ ...record, kind: e.target.value })}>
                       {(resource === 'cities'
                         ? [['CITY', 'City'], ['TOWN', 'Town'], ['VILLAGE', 'Village']]
                         : [['LOCALITY', 'Locality'], ['AREA', 'Area'], ['COLONY', 'Colony'], ['NEIGHBORHOOD', 'Neighborhood']]
@@ -325,20 +335,20 @@ export default function GeographyAdminPage() {
                 )}
                 {resource === 'stops' && (
                   <>
-                    <div className="col-md-6"><label className="form-label">Stop code</label><input className="form-control" value={record.code} onChange={(e) => setRecord({ ...record, code: e.target.value })} /></div>
-                    <div className="col-md-6 form-check mt-5"><input className="form-check-input" type="checkbox" checked={record.is_pickup} onChange={(e) => setRecord({ ...record, is_pickup: e.target.checked })} /><label className="form-check-label">Pickup point candidate</label></div>
-                    <div className="col-md-6"><label className="form-label">Source type</label><input className="form-control" value={record.source_type} onChange={(e) => setRecord({ ...record, source_type: e.target.value })} placeholder="Agency, CSV, or other source label" /></div>
+                    <div className="col-md-6"><label className="form-label" htmlFor="geography-stop-code">Stop code</label><input id="geography-stop-code" className="form-control" value={record.code} onChange={(e) => setRecord({ ...record, code: e.target.value })} /></div>
+                    <div className="col-md-6 d-flex align-items-center"><div className="form-check mt-3"><input id="geography-pickup-candidate" className="form-check-input" type="checkbox" checked={record.is_pickup} onChange={(e) => setRecord({ ...record, is_pickup: e.target.checked })} /><label className="form-check-label" htmlFor="geography-pickup-candidate">Pickup point candidate</label></div></div>
+                    <div className="col-md-6"><label className="form-label" htmlFor="geography-source-type">Source type</label><input id="geography-source-type" className="form-control" value={record.source_type} onChange={(e) => setRecord({ ...record, source_type: e.target.value })} maxLength="100" placeholder="Agency, CSV, or other source label" /></div>
                   </>
                 )}
                 {hasCoordinates && (
                   <>
-                    <div className="col-md-6"><label className="form-label">Latitude</label><input className="form-control" type="number" step="0.000001" min="-90" max="90" value={record.latitude} onChange={(e) => setRecord({ ...record, latitude: e.target.value })} /></div>
-                    <div className="col-md-6"><label className="form-label">Longitude</label><input className="form-control" type="number" step="0.000001" min="-180" max="180" value={record.longitude} onChange={(e) => setRecord({ ...record, longitude: e.target.value })} /></div>
+                      <div className="col-md-6"><label className="form-label" htmlFor="geography-latitude">Latitude</label><input id="geography-latitude" className="form-control" type="number" step="0.000001" min="-90" max="90" value={record.latitude} onChange={(e) => setRecord({ ...record, latitude: e.target.value })} /></div>
+                      <div className="col-md-6"><label className="form-label" htmlFor="geography-longitude">Longitude</label><input id="geography-longitude" className="form-control" type="number" step="0.000001" min="-180" max="180" value={record.longitude} onChange={(e) => setRecord({ ...record, longitude: e.target.value })} /></div>
                   </>
                 )}
-                <div className="col-12"><label className="form-label">Data provenance</label><input className="form-control" value={record.provenance || ''} onChange={(e) => setRecord({ ...record, provenance: e.target.value })} placeholder="Source URL or evidence reference" /></div>
+                  <div className="col-12"><label className="form-label" htmlFor="geography-provenance">Data provenance</label><input id="geography-provenance" className="form-control" value={record.provenance || ''} onChange={(e) => setRecord({ ...record, provenance: e.target.value })} maxLength="2000" placeholder="Source URL or evidence reference" /></div>
                 <div className="col-12 d-flex gap-2">
-                  <button className="btn btn-bta-primary" type="submit">{editing ? 'Save changes' : 'Create record'}</button>
+                    <button className="btn btn-bta-primary" type="submit" disabled={saving} aria-busy={saving}>{saving ? 'Saving…' : editing ? 'Save changes' : 'Create record'}</button>
                   {editing && <button className="btn btn-outline-secondary" type="button" onClick={() => { setEditing(null); setRecord(EMPTY); }}>Cancel</button>}
                 </div>
               </form>
@@ -349,28 +359,28 @@ export default function GeographyAdminPage() {
             <div className="bta-card p-4">
               <h2 className="h5 fw-bold">Verify {verifyRecord.name}</h2>
               <form onSubmit={verify}>
-                <label className="form-label">Authoritative source name</label>
-                <input className="form-control mb-3" required maxLength="150" value={provenanceName} onChange={(e) => setProvenanceName(e.target.value)} placeholder="Official registry or verified dataset" />
-                <label className="form-label">Authoritative source URL/reference</label>
-                <input className="form-control mb-3" type="url" required value={provenance} onChange={(e) => setProvenance(e.target.value)} placeholder="https://..." />
-                <label className="form-label">Verification notes/evidence</label>
-                <textarea className="form-control mb-3" required maxLength="4000" rows="3" value={verificationNotes} onChange={(e) => setVerificationNotes(e.target.value)} />
+                <label className="form-label" htmlFor="verification-source-name">Authoritative source name</label>
+                <input id="verification-source-name" className="form-control mb-3" required maxLength="150" value={provenanceName} onChange={(e) => setProvenanceName(e.target.value)} placeholder="Official registry or verified dataset" />
+                <label className="form-label" htmlFor="verification-source-url">Authoritative source URL/reference</label>
+                <input id="verification-source-url" className="form-control mb-3" type="url" required value={provenance} onChange={(e) => setProvenance(e.target.value)} placeholder="https://..." />
+                <label className="form-label" htmlFor="verification-notes">Verification notes/evidence</label>
+                <textarea id="verification-notes" className="form-control mb-3" required maxLength="4000" rows="3" value={verificationNotes} onChange={(e) => setVerificationNotes(e.target.value)} />
                 {hasCoordinates && (
                   <>
-                    <label className="form-label">GPS source name</label>
-                    <input className="form-control mb-3" required={Boolean(verifyRecord.latitude || verifyRecord.longitude)} maxLength="150" value={gpsSourceName} onChange={(e) => setGpsSourceName(e.target.value)} />
-                    <label className="form-label">GPS source URL/reference</label>
-                    <input className="form-control mb-3" type="url" required={Boolean(verifyRecord.latitude || verifyRecord.longitude)} value={gpsProvenance} onChange={(e) => setGpsProvenance(e.target.value)} placeholder="https://..." />
+                    <label className="form-label" htmlFor="verification-gps-name">GPS source name</label>
+                    <input id="verification-gps-name" className="form-control mb-3" required={Boolean(verifyRecord.latitude || verifyRecord.longitude)} maxLength="150" value={gpsSourceName} onChange={(e) => setGpsSourceName(e.target.value)} />
+                    <label className="form-label" htmlFor="verification-gps-url">GPS source URL/reference</label>
+                    <input id="verification-gps-url" className="form-control mb-3" type="url" required={Boolean(verifyRecord.latitude || verifyRecord.longitude)} value={gpsProvenance} onChange={(e) => setGpsProvenance(e.target.value)} placeholder="https://..." />
                   </>
                 )}
                 {resource === 'stops' && (
                   <div className="form-check mb-3">
-                    <input className="form-check-input" type="checkbox" checked={approvePickup} onChange={(e) => setApprovePickup(e.target.checked)} />
-                    <label className="form-check-label">Approve as customer pickup point</label>
+                    <input id="verification-pickup-approved" className="form-check-input" type="checkbox" checked={approvePickup} onChange={(e) => setApprovePickup(e.target.checked)} />
+                    <label className="form-check-label" htmlFor="verification-pickup-approved">Approve as customer pickup point</label>
                   </div>
                 )}
                 <div className="d-flex gap-2">
-                  <button className="btn btn-outline-success" type="submit">Record verification</button>
+                  <button className="btn btn-outline-success" type="submit" disabled={verifying} aria-busy={verifying}>{verifying ? 'Recording…' : 'Record verification'}</button>
                   <button className="btn btn-outline-secondary" type="button" onClick={() => setVerifyRecord(null)}>Cancel</button>
                 </div>
               </form>

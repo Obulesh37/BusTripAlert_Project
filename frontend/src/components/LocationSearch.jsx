@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useId, useState } from 'react';
 import { geographyApi } from '../api/client';
 
 export default function LocationSearch({
@@ -8,6 +8,9 @@ export default function LocationSearch({
   onQueryChange,
   onlyPickupPoints = false,
 }) {
+  const inputId = useId();
+  const resultsId = `${inputId}-results`;
+  const errorId = `${inputId}-error`;
   const [query, setQuery] = useState(value);
   const [results, setResults] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -67,8 +70,9 @@ export default function LocationSearch({
 
   return (
     <div className="position-relative">
-      <label className="form-label fw-semibold">{label}</label>
+      <label className="form-label" htmlFor={inputId}>{label}</label>
       <input
+        id={inputId}
         className="form-control"
         value={query}
         onChange={(event) => {
@@ -77,11 +81,15 @@ export default function LocationSearch({
         }}
         placeholder="Search database locations..."
         autoComplete="off"
+        aria-describedby={error ? errorId : undefined}
       />
-      {loading && <div className="small text-muted mt-1">Searching geography database...</div>}
-      {error && <div className="small text-danger mt-1">{error}</div>}
+      {loading && <div className="small text-muted mt-1" role="status">Searching geography database…</div>}
+      {error && <div className="small text-danger mt-1" id={errorId} role="alert">{error}</div>}
+      {!loading && !error && query.trim().length >= 2 && results.length === 0 && (
+        <div className="small text-muted mt-1" role="status">No matching verified locations found.</div>
+      )}
       {results.length > 0 && (
-        <div className="list-group position-absolute w-100 shadow-sm z-3">
+        <div className="list-group position-absolute w-100 shadow-sm z-3" id={resultsId} role="group" aria-label={`${label} search suggestions`}>
           {results.slice(0, 8).map((item) => (
             <button
               type="button"

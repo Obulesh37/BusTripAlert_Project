@@ -102,6 +102,14 @@ class Route(models.Model):
     def __str__(self):
         return f'{self.origin} -> {self.destination}'
 
+    @property
+    def has_active_approved_operator(self):
+        return bool(
+            self.operator_id
+            and self.operator.approval_status == OperatorProfile.ApprovalStatus.APPROVED
+            and self.operator.user.is_active
+        )
+
     def save(self, *args, **kwargs):
         if not self.unique_identifier:
             base = f'{self.origin}-{self.destination}'.upper()

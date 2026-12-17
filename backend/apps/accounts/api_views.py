@@ -7,6 +7,7 @@ from django.contrib.auth import login, logout, update_session_auth_hash
 from django.middleware.csrf import CsrfViewMiddleware, get_token
 from django.urls import reverse
 from rest_framework import status
+from rest_framework.authentication import SessionAuthentication
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView, exception_handler
@@ -188,6 +189,7 @@ class RegisterAPIView(APIView):
 class LoginAPIView(APIView):
     """POST /api/accounts/login/ — Authenticate by email/password, set session, and issue JWT."""
 
+    authentication_classes = [SessionAuthentication]
     permission_classes = [AllowAny]
 
     def post(self, request):
@@ -211,6 +213,7 @@ class LoginAPIView(APIView):
 class JWTTokenObtainAPIView(APIView):
     """POST /api/accounts/token/ — Issue JWT access and refresh tokens without mutating sessions."""
 
+    authentication_classes = []
     permission_classes = [AllowAny]
 
     def post(self, request):
@@ -234,6 +237,15 @@ class JWTTokenRefreshAPIView(APIView):
     """POST /api/accounts/token/refresh/ — Rotate refresh token and return new JWT access token."""
 
     permission_classes = [AllowAny]
+
+    def initialize_request(self, request, *args, **kwargs):
+        self._cookie_refresh_transport = _uses_cookie_refresh(request)
+        return super().initialize_request(request, *args, **kwargs)
+
+    def get_authenticators(self):
+        if self._cookie_refresh_transport:
+            return []
+        return super().get_authenticators()
 
     def post(self, request):
         csrf_error = _cookie_transport_csrf_error(request)
@@ -359,6 +371,15 @@ class LogoutAPIView(APIView):
     """POST /api/accounts/logout/ — Clear session and blacklist supplied JWT refresh token."""
 
     permission_classes = [IsAuthenticated]
+
+    def initialize_request(self, request, *args, **kwargs):
+        self._cookie_refresh_transport = _uses_cookie_refresh(request)
+        return super().initialize_request(request, *args, **kwargs)
+
+    def get_authenticators(self):
+        if self._cookie_refresh_transport:
+            return []
+        return super().get_authenticators()
 
     def get_permissions(self):
         if _uses_cookie_refresh(self.request):

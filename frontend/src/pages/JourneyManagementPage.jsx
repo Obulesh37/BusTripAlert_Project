@@ -37,6 +37,7 @@ export default function JourneyManagementPage() {
   const [editingOriginal, setEditingOriginal] = useState(null);
   const [editingStatus, setEditingStatus] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [loadingStops, setLoadingStops] = useState(false);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
@@ -77,17 +78,32 @@ export default function JourneyManagementPage() {
   }, []);
 
   useEffect(() => {
+    let active = true;
     const routeId = form.route;
     if (!routeId) {
       setStops([]);
-      return;
+      setLoadingStops(false);
+      return () => {
+        active = false;
+      };
     }
-    routeApi.stops(routeId).then((res) => {
-      setStops(res.data?.data?.stops || []);
-    }).catch((err) => {
-      setStops([]);
-      setError(extractApiErrorMessage(err, 'Could not load route stops.'));
-    });
+    setStops([]);
+    setLoadingStops(true);
+    routeApi.stops(routeId)
+      .then((res) => {
+        if (active) setStops(res.data?.data?.stops || []);
+      })
+      .catch((err) => {
+        if (!active) return;
+        setStops([]);
+        setError(extractApiErrorMessage(err, 'Could not load route stops.'));
+      })
+      .finally(() => {
+        if (active) setLoadingStops(false);
+      });
+    return () => {
+      active = false;
+    };
   }, [form.route]);
 
   const updateForm = (field, value) => {
@@ -130,10 +146,21 @@ export default function JourneyManagementPage() {
     setSaving(true);
     setMessage('');
     setError('');
+    if (loadingStops) {
+      setError('Wait for route stops to finish loading before saving.');
+      setSaving(false);
+      return;
+    }
     if (boarding && form.destination_stop) {
       const destination = stops.find((stop) => String(stop.id) === String(form.destination_stop));
       if (!destination || destination.sequence <= boarding.sequence) {
         setError('Destination stop must occur after the boarding stop in route order.');
+        setSaving(false);
+        return;
+      }
+    }
+    if (editingId && form.status === 'CANCELLED' && editingStatus !== 'CANCELLED') {
+      if (!window.confirm('Cancel this journey? It will no longer be available in customer search.')) {
         setSaving(false);
         return;
       }
@@ -203,71 +230,73 @@ export default function JourneyManagementPage() {
         <p className="mb-0 text-white-50">Create and manage journeys on approved route sections.</p>
       </div>
 
-      {message && <div className="alert alert-success">{message}</div>}
-      {error && <div className="alert alert-danger">{error}</div>}
+      {message && <div className="alert alert-success" role="status">{message}</div>}
+      {error && <div className="alert alert-danger" role="alert">{error}</div>}
 
       <div className="bta-card p-4 mb-4">
         <h2 className="h5 fw-bold">{editingId ? 'Edit Journey' : 'Create Journey'}</h2>
         {loading ? (
-          <div className="text-secondary py-3">Loading operator resources...</div>
+          <div className="text-secondary py-3" role="status">Loading operator resources…</div>
         ) : (
-          <form onSubmit={handleSubmit}>
+          <form onSubmit={handleSubmit} aria-busy={saving}>
             <div className="row g-3">
               <div className="col-md-6">
-                <label className="form-label">Bus</label>
-                <select className="form-select" value={form.bus} onChange={(e) => updateForm('bus', e.target.value)} required>
+                <label className="form-label" htmlFor="journey-bus">Bus</label>
+                <select id="journey-bus" className="form-select" value={form.bus} onChange={(e) => updateForm('bus', e.target.value)} required>
                   <option value="">Select your bus</option>
                   {buses.map((bus) => <option key={bus.id} value={bus.id}>{bus.registration_number} - {bus.name}</option>)}
                 </select>
+                {!buses.length && <p className="small text-muted mt-2 mb-0">No active buses are available for scheduling.</p>}
               </div>
               <div className="col-md-6">
-                <label className="form-label">Approved route</label>
-                <select className="form-select" value={form.route} onChange={(e) => updateForm('route', e.target.value)} required>
+                <label className="form-label" htmlFor="journey-route">Approved route</label>
+                <select id="journey-route" className="form-select" value={form.route} onChange={(e) => updateForm('route', e.target.value)} required>
                   <option value="">Select approved eligible route</option>
                   {eligibleRoutes.map((route) => <option key={route.id} value={route.id}>{route.name || `${route.origin} to ${route.destination}`}</option>)}
                 </select>
+                {!eligibleRoutes.length && <p className="small text-muted mt-2 mb-0">No approved, eligible routes are available yet.</p>}
               </div>
               <div className="col-md-6">
-                <label className="form-label">Boarding stop</label>
-                <select className="form-select" value={form.boarding_stop} onChange={(e) => updateForm('boarding_stop', e.target.value)} disabled={!form.route} required>
-                  <option value="">Select boarding stop</option>
+                <label className="form-label" htmlFor="journey-boarding-stop">Boarding stop</label>
+                <select id="journey-boarding-stop" className="form-select" value={form.boarding_stop} onChange={(e) => updateForm('boarding_stop', e.target.value)} disabled={!form.route || loadingStops} required>
+                  <option value="">{loadingStops ? 'Loading route stops...' : 'Select boarding stop'}</option>
                   {stops.map((stop) => <option key={stop.id} value={stop.id}>{stop.sequence}. {stop.name}</option>)}
                 </select>
               </div>
               <div className="col-md-6">
-                <label className="form-label">Destination stop</label>
-                <select className="form-select" value={form.destination_stop} onChange={(e) => updateForm('destination_stop', e.target.value)} disabled={!boarding} required>
+                <label className="form-label" htmlFor="journey-destination-stop">Destination stop</label>
+                <select id="journey-destination-stop" className="form-select" value={form.destination_stop} onChange={(e) => updateForm('destination_stop', e.target.value)} disabled={!boarding || loadingStops} required>
                   <option value="">Select destination stop</option>
                   {destinationOptions.map((stop) => <option key={stop.id} value={stop.id}>{stop.sequence}. {stop.name}</option>)}
                 </select>
               </div>
               <div className="col-md-4">
-                <label className="form-label">Departure date and time</label>
-                <input type="datetime-local" className="form-control" value={form.departure_at} onChange={(e) => updateForm('departure_at', e.target.value)} required />
+                <label className="form-label" htmlFor="journey-departure">Departure date and time</label>
+                <input id="journey-departure" type="datetime-local" className="form-control" value={form.departure_at} onChange={(e) => updateForm('departure_at', e.target.value)} required />
               </div>
               <div className="col-md-4">
-                <label className="form-label">Arrival date and time</label>
-                <input type="datetime-local" className="form-control" value={form.arrival_at} onChange={(e) => updateForm('arrival_at', e.target.value)} required />
+                <label className="form-label" htmlFor="journey-arrival">Arrival date and time</label>
+                <input id="journey-arrival" type="datetime-local" className="form-control" value={form.arrival_at} onChange={(e) => updateForm('arrival_at', e.target.value)} required />
               </div>
               <div className="col-md-2">
-                <label className="form-label">Fare</label>
-                <input type="number" min="0" step="0.01" className="form-control" value={form.fare} onChange={(e) => updateForm('fare', e.target.value)} required />
+                <label className="form-label" htmlFor="journey-fare">Fare</label>
+                <input id="journey-fare" type="number" min="0" step="0.01" className="form-control" value={form.fare} onChange={(e) => updateForm('fare', e.target.value)} required />
               </div>
               <div className="col-md-2">
-                <label className="form-label">Status</label>
+                <label className="form-label" htmlFor="journey-status">Status</label>
                 {editingId ? (
-                  <select className="form-select" value={form.status} onChange={(e) => updateForm('status', e.target.value)}>
+                  <select id="journey-status" className="form-select" value={form.status} onChange={(e) => updateForm('status', e.target.value)}>
                     {statusOptions.map((status) => (
                       <option key={status} value={status}>{status.replace('_', ' ')}</option>
                     ))}
                   </select>
                 ) : (
-                  <div className="form-control bg-light">Scheduled</div>
+                  <output className="form-control bg-light" id="journey-status">Scheduled</output>
                 )}
               </div>
             </div>
             <div className="mt-3 d-flex gap-2">
-              <button className="btn btn-bta-primary" type="submit" disabled={saving}>{saving ? 'Saving...' : editingId ? 'Save Changes' : 'Create Journey'}</button>
+              <button className="btn btn-bta-primary" type="submit" disabled={saving} aria-busy={saving}>{saving ? 'Saving…' : editingId ? 'Save changes' : 'Create journey'}</button>
               {editingId && <button className="btn btn-outline-secondary" type="button" onClick={cancelEdit}>Cancel</button>}
             </div>
           </form>

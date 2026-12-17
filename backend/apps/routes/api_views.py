@@ -11,6 +11,7 @@ from rest_framework.views import APIView
 from apps.accounts.api_views import api_error, api_success
 from apps.accounts.permissions import IsAdminRole, IsOperator
 from apps.buses.models import Bus
+from apps.operators.models import OperatorProfile
 from apps.operators.permissions import IsApprovedOperator
 from apps.routes.models import Route, RouteStop, TripSchedule
 from apps.routes.serializers import RouteSerializer, RouteStopSerializer, TripScheduleSerializer
@@ -69,6 +70,13 @@ def _lock_schedule_bus(bus_id):
         Bus.objects.select_for_update().filter(pk=bus_pk).only('id').first()
 
 
+def _public_route_owner_filter():
+    return Q(operator__isnull=True) | Q(
+        operator__approval_status=OperatorProfile.ApprovalStatus.APPROVED,
+        operator__user__is_active=True,
+    )
+
+
 class RouteListCreateAPIView(APIView):
     permission_classes = [AllowAny]
 
@@ -85,10 +93,10 @@ class RouteListCreateAPIView(APIView):
         elif getattr(request.user, 'is_operator', False):
             routes = Route.objects.select_related('operator').filter(operator__user=request.user)
         else:
-            routes = Route.objects.select_related('operator').filter(
+            routes = Route.objects.select_related('operator', 'operator__user').filter(
                 is_active=True,
                 approval_status=Route.ApprovalStatus.APPROVED,
-            )
+            ).filter(_public_route_owner_filter())
             routes = [route for route in routes if route.eligibility()['eligible']]
         routes, pagination, error = _route_page(request, routes)
         if error:
@@ -140,6 +148,10 @@ class RouteDetailAPIView(APIView):
                 route is None
                 or not route.is_active
                 or route.approval_status != Route.ApprovalStatus.APPROVED
+                or (
+                    route.operator_id is not None
+                    and not route.has_active_approved_operator
+                )
                 or not route.eligibility()['eligible']
             ):
                 return api_error('Approved route not found.', status_code=404)
@@ -148,6 +160,10 @@ class RouteDetailAPIView(APIView):
                 route is None
                 or not route.is_active
                 or route.approval_status != Route.ApprovalStatus.APPROVED
+                or (
+                    route.operator_id is not None
+                    and not route.has_active_approved_operator
+                )
                 or not route.eligibility()['eligible']
             ):
                 return api_error('Approved route not found.', status_code=404)
@@ -210,7 +226,7 @@ class RouteStopListCreateAPIView(APIView):
             pk=route_pk,
             is_active=True,
             approval_status=Route.ApprovalStatus.APPROVED,
-        ).first()
+        ).filter(_public_route_owner_filter()).first()
         if route is None:
             if request.user.is_authenticated:
                 route = Route.objects.filter(pk=route_pk).first()
@@ -565,7 +581,9 @@ class RouteSearchAPIView(APIView):
         elif getattr(request.user, 'is_operator', False):
             routes = routes.filter(operator__user=request.user)
         else:
-            routes = routes.filter(approval_status=Route.ApprovalStatus.APPROVED)
+            routes = routes.filter(
+                approval_status=Route.ApprovalStatus.APPROVED,
+            ).filter(_public_route_owner_filter())
         routes = routes.filter(
             Q(name__icontains=query)
             | Q(origin__icontains=query)
@@ -593,7 +611,7 @@ class RouteMapAPIView(APIView):
             pk=pk,
             is_active=True,
             approval_status=Route.ApprovalStatus.APPROVED,
-        ).first()
+        ).filter(_public_route_owner_filter()).first()
         if route is None:
             return api_error('Approved route not found.', status_code=404)
         if not route.eligibility()['eligible']:
@@ -630,7 +648,13 @@ class RouteEligibilityAPIView(APIView):
         route = Route.objects.filter(pk=pk, is_active=True).first()
         if route is None:
             return api_error('Route not found.', status_code=404)
-        if route.approval_status != Route.ApprovalStatus.APPROVED:
+        if (
+            route.approval_status != Route.ApprovalStatus.APPROVED
+            or (
+                route.operator_id is not None
+                and not route.has_active_approved_operator
+            )
+        ):
             if not request.user.is_authenticated:
                 return api_error('Approved route not found.', status_code=404)
             if not request.user.is_admin_role and (

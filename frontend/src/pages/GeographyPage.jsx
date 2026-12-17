@@ -65,7 +65,8 @@ function LocationMapPreview({ location }) {
 }
 
 export default function GeographyPage() {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, user } = useAuth();
+  const canSaveJourneyRequest = isAuthenticated && user?.role === 'PASSENGER';
   const [source, setSource] = useState(null);
   const [destination, setDestination] = useState(null);
   const [countries, setCountries] = useState([]);
@@ -89,6 +90,7 @@ export default function GeographyPage() {
   const [pickupStopId, setPickupStopId] = useState('');
   const [destinationStopId, setDestinationStopId] = useState('');
   const [journeyRequests, setJourneyRequests] = useState([]);
+  const [journeyListLoading, setJourneyListLoading] = useState(false);
   const [journeyLoading, setJourneyLoading] = useState(false);
   const [journeyError, setJourneyError] = useState('');
   const [journeyMessage, setJourneyMessage] = useState('');
@@ -125,18 +127,32 @@ export default function GeographyPage() {
   }, []);
 
   useEffect(() => {
-    if (!isAuthenticated) {
+    let active = true;
+    if (!canSaveJourneyRequest) {
       setJourneyRequests([]);
-      return;
+      setJourneyError('');
+      setJourneyListLoading(false);
+      return () => {
+        active = false;
+      };
     }
+    setJourneyListLoading(true);
     bookingApi.listJourneyRequests()
       .then((response) => {
-        setJourneyRequests(response.data?.data?.journey_requests || []);
+        if (active) setJourneyRequests(response.data?.data?.journey_requests || []);
       })
       .catch((err) => {
-        setJourneyError(extractApiErrorMessage(err, 'Could not load saved journey requests.'));
+        if (active) {
+          setJourneyError(extractApiErrorMessage(err, 'Could not load saved journey requests.'));
+        }
+      })
+      .finally(() => {
+        if (active) setJourneyListLoading(false);
       });
-  }, [isAuthenticated]);
+    return () => {
+      active = false;
+    };
+  }, [canSaveJourneyRequest]);
 
   const loadCountries = async (page = 1) => {
     setHierarchyLoading(true);
@@ -296,6 +312,14 @@ export default function GeographyPage() {
       setJourneyError('Select both a pickup and destination stop.');
       return;
     }
+    if (pickupStopId === destinationStopId) {
+      setJourneyError('Pickup and destination must be different stops.');
+      return;
+    }
+    if (!canSaveJourneyRequest) {
+      setJourneyError('Sign in with a passenger account to save this selection.');
+      return;
+    }
     setJourneyLoading(true);
     try {
       const response = await bookingApi.createJourneyRequest({
@@ -303,8 +327,17 @@ export default function GeographyPage() {
         destination_stop: Number(destinationStopId),
       });
       setJourneyMessage(response.data?.message || 'Journey selection saved.');
-      const listResponse = await bookingApi.listJourneyRequests();
-      setJourneyRequests(listResponse.data?.data?.journey_requests || []);
+      setJourneyListLoading(true);
+      try {
+        const listResponse = await bookingApi.listJourneyRequests();
+        setJourneyRequests(listResponse.data?.data?.journey_requests || []);
+      } catch (listError) {
+        setJourneyError(
+          `Selection saved, but the saved-request list could not be refreshed: ${extractApiErrorMessage(listError, 'Request failed.')}`
+        );
+      } finally {
+        setJourneyListLoading(false);
+      }
     } catch (err) {
       setJourneyError(extractApiErrorMessage(err, 'Could not save this journey selection.'));
     } finally {
@@ -315,6 +348,11 @@ export default function GeographyPage() {
   const csvStops = demoData?.csv_stops || [];
   const selectedPickup = csvStops.find((stop) => String(stop.id) === pickupStopId);
   const selectedDestination = csvStops.find((stop) => String(stop.id) === destinationStopId);
+  const duplicateJourneyRequest = journeyRequests.some(
+    (item) =>
+      String(item.pickup_stop) === pickupStopId
+      && String(item.destination_stop) === destinationStopId
+  );
   const candidateDetails = (stop) => stop && (
     <div className="small text-muted mt-1">
       {stop.code} · {stop.locality_name || 'No locality'} · {stop.source_type} · {stop.verification_status}
@@ -326,23 +364,23 @@ export default function GeographyPage() {
   );
 
   return (
-    <div className="container py-4">
+    <div className="container py-4" aria-busy={initialLoading || hierarchyLoading}>
       <div className="bta-hero-banner mb-4">
         <span className="badge bg-warning text-dark mb-2">Shared Geography</span>
         <h1 className="h3 fw-bold mb-1">Location, Pickup & Map Preview</h1>
         <p className="mb-0 text-white-50">Database-backed locations shared by every dashboard.</p>
       </div>
-      {error && <div className="alert alert-danger">{error}</div>}
+      {error && <div className="alert alert-danger" role="alert">{error}</div>}
       {!initialLoading && countries.length === 0 && (
-        <div className="alert alert-warning">
+        <div className="alert alert-warning" role="status">
           No administrator-verified geography is available yet. Imported candidates remain hidden here until an administrator verifies them.
         </div>
       )}
 
       <section className="bta-card p-4 mb-4" aria-labelledby="hierarchy-heading">
         <h2 className="h5 fw-bold mb-3" id="hierarchy-heading">Verified Geography Hierarchy</h2>
-        {initialLoading && <div className="small text-muted mb-2">Loading verified geography...</div>}
-        {hierarchyLoading && <div className="small text-muted mb-2">Loading geography selections...</div>}
+        {initialLoading && <div className="small text-muted mb-2" role="status">Loading verified geography…</div>}
+        {hierarchyLoading && <div className="small text-muted mb-2" role="status">Loading geography selections…</div>}
         <div className="row g-3">
           <div className="col-md-6 col-lg-2">
             <label className="form-label" htmlFor="geo-country">Country</label>
@@ -432,7 +470,11 @@ export default function GeographyPage() {
               id="csv-pickup-stop"
               className="form-select"
               value={pickupStopId}
-              onChange={(event) => setPickupStopId(event.target.value)}
+              onChange={(event) => {
+                const nextPickup = event.target.value;
+                setPickupStopId(nextPickup);
+                if (nextPickup === destinationStopId) setDestinationStopId('');
+              }}
               required
             >
               <option value="">Select a pickup stop</option>
@@ -466,9 +508,21 @@ export default function GeographyPage() {
             <button
               className="btn btn-bta-primary w-100"
               type="submit"
-              disabled={journeyLoading || !isAuthenticated || !demoData?.csv_stops?.length}
+              disabled={
+                journeyLoading
+                || !canSaveJourneyRequest
+                || !demoData?.csv_stops?.length
+                || !pickupStopId
+                || !destinationStopId
+                || pickupStopId === destinationStopId
+                || duplicateJourneyRequest
+              }
             >
-              {journeyLoading ? 'Saving…' : 'Save selection'}
+              {journeyLoading
+                ? 'Saving…'
+                : duplicateJourneyRequest
+                  ? 'Already saved'
+                  : 'Save selection'}
             </button>
           </div>
         </form>
@@ -477,13 +531,26 @@ export default function GeographyPage() {
             <Link to="/login">Sign in</Link> to save this selection to your account.
           </div>
         )}
+        {isAuthenticated && !canSaveJourneyRequest && (
+          <div className="small text-muted mt-2">
+            Saved journey selections are available to passenger accounts.
+          </div>
+        )}
         {(!demoData?.csv_stops || demoData.csv_stops.length === 0) && (
           <div className="small text-warning mt-2">
             No CSV stops loaded. In the backend folder, run <code>python manage.py import_geography_csv_demo</code>.
           </div>
         )}
-        {journeyError && <div className="alert alert-danger mt-3 mb-0">{journeyError}</div>}
-        {journeyMessage && <div className="alert alert-success mt-3 mb-0">{journeyMessage}</div>}
+        {journeyError && <div className="alert alert-danger mt-3 mb-0" role="alert">{journeyError}</div>}
+        {journeyMessage && <div className="alert alert-success mt-3 mb-0" role="status">{journeyMessage}</div>}
+        {journeyListLoading && (
+          <p className="small text-muted mt-3 mb-0" role="status">Loading saved journey requests...</p>
+        )}
+        {duplicateJourneyRequest && (
+          <p className="small text-info mt-3 mb-0" role="status">
+            This pickup and destination pair is already saved.
+          </p>
+        )}
         {journeyRequests.length > 0 && (
           <div className="mt-4">
             <h3 className="h6 fw-bold">Your saved journey requests</h3>
@@ -537,21 +604,21 @@ export default function GeographyPage() {
           <div className="bta-card p-4">
             <h2 className="h5 fw-bold">States ({states.length})</h2>
             {states.map((item) => <div className="border-bottom py-1" key={item.id}>{item.name} ({item.code})</div>)}
-            {states.length === 0 && <p className="small text-muted mb-0">No verified states loaded.</p>}
+            {states.length === 0 && !initialLoading && <p className="small text-muted mb-0">No verified states loaded.</p>}
           </div>
         </div>
         <div className="col-md-4">
           <div className="bta-card p-4">
             <h2 className="h5 fw-bold">Cities ({cities.length})</h2>
             {cities.slice(0, 30).map((item) => <div className="border-bottom py-1" key={item.id}>{item.name}</div>)}
-            {cities.length === 0 && <p className="small text-muted mb-0">No verified cities loaded.</p>}
+            {cities.length === 0 && !initialLoading && <p className="small text-muted mb-0">No verified cities loaded.</p>}
           </div>
         </div>
         <div className="col-md-4">
           <div className="bta-card p-4">
             <h2 className="h5 fw-bold">Approved Pickup Points ({stops.length})</h2>
             {stops.slice(0, 30).map((item) => <div className="border-bottom py-1" key={item.id}>{item.name}</div>)}
-            {stops.length === 0 && <p className="small text-muted mb-0">No verified, approved pickup points loaded.</p>}
+            {stops.length === 0 && !initialLoading && <p className="small text-muted mb-0">No verified, approved pickup points loaded.</p>}
           </div>
         </div>
       </div>

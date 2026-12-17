@@ -48,7 +48,11 @@ export default function JourneyDetailsPage() {
   }, [id]);
 
   if (loading) {
-    return <div className="container py-5 text-center text-secondary">Loading journey details...</div>;
+    return (
+      <div className="container py-5 text-center text-secondary" role="status" aria-live="polite">
+        Loading journey details…
+      </div>
+    );
   }
 
   return (
@@ -56,7 +60,7 @@ export default function JourneyDetailsPage() {
       <Link to="/journeys" className="btn btn-sm btn-outline-secondary mb-3">
         <i className="bi bi-arrow-left me-1" /> Back to search
       </Link>
-      {error && <div className="alert alert-danger">{error}</div>}
+      {error && <div className="alert alert-danger" role="alert">{error}</div>}
       {!error && journey && (
         <>
           <header className="bta-hero-banner mb-4">
@@ -96,7 +100,14 @@ export default function JourneyDetailsPage() {
           </div>
 
           <section className="bta-card p-4">
-            <h2 className="h5 fw-bold mb-3">Ordered route stops</h2>
+            <div className="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+              <div>
+                <h2 className="h5 fw-bold mb-1">Ordered route stops</h2>
+                <p className="small bta-muted-copy mb-0">
+                  Live GPS tracking is not available for this journey.
+                </p>
+              </div>
+            </div>
             <ol className="list-group list-group-numbered">
               {stops.map((stop) => {
                 const highlighted = stop.is_boarding_stop || stop.is_destination_stop;
@@ -117,6 +128,15 @@ export default function JourneyDetailsPage() {
             </ol>
           </section>
         </>
+      )}
+      {!error && !journey && (
+        <div className="bta-card p-4 text-center" role="status">
+          <i className="bi bi-bus-front fs-2 text-secondary" aria-hidden="true" />
+          <h1 className="h4 fw-bold mt-2">Journey unavailable</h1>
+          <p className="bta-muted-copy mb-0">
+            This journey may have been withdrawn or is no longer available for public viewing.
+          </p>
+        </div>
       )}
     </div>
   );

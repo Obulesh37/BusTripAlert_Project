@@ -11,16 +11,15 @@ claim to reconstruct the missing plan. Stage 8 was not started.
 
 | Stage / component | Status | Evidence | Fixes in this audit | Remaining blockers |
 |---|---|---|---|---|
-| Stage 1: project foundation | PASS | Django/React structure, environment examples, migration checks, and setup docs are present. | Setup copy commands now preserve an existing `.env`. | GitHub Actions was not executed remotely. |
-| Stage 2: existing auth/RBAC foundation | PASS | Account, JWT, permission, and CORS tests are present and included in the backend suite. | See Stage 3 and security findings. | Official stage mapping cannot be confirmed without the plan. |
-| Stage 3: authentication (requested scope) | PARTIAL | Email/password, sessions, JWT access/refresh, rotation, blacklist logout, inactive-user checks, cookie/CSRF tests, and login throttling tests exist. | New frontend uses memory-only access tokens, HttpOnly rotating refresh cookie transport, CSRF token headers, and preserves tokens on transient refresh errors; cookie logout can revoke without a live access token and surfaces API failure. Redis cache is supported and required when `DEBUG=False`. | Legacy API callers can still use JSON refresh tokens; production Redis is not configured/verified here. Rate-limit checks can exceed thresholds during concurrent bursts. No frontend test runner is configured. |
-| Stage 4: buses | FIXED | Bus CRUD, active/capacity/route validation, ownership, fleet assignment, and deactivation tests exist. | Detail PATCH/PUT/DELETE now require an approved operator, while preserving admin access; regression test covers pending operators and admin access. | No separately configured concurrent bus/schedule test database. |
-| Stage 4: operators | PASS | Atomic operator registration defaults to pending; owner isolation, admin approval, self-approval prevention, and approval gating are tested. | No additional operator-model change required. | Real operator identities/credentials are not bundled and must be onboarded through approved workflows. |
-| Stage 4: routes | PARTIAL | Route verification/approval requires evidence and eligibility; route APIs filter public lists/maps/details. | Public route-stop listing hides ineligible routes. `import_route_data --operator-license-number` explicitly assigns a batch to an active, approved operator and rejects conflicting, admin-decided, or journey-used ownership. | `routes.json` is empty; authoritative route evidence and route ownership authorization are absent. |
+| Stage 1: project foundation | PARTIAL | Django checks, migration-drift checks, backend API workflow, React production build, and unauthenticated browser health/redirect smoke pass. | Setup copy commands preserve an existing `.env`. | Authenticated frontend/API integration is unverified without test credentials; GitHub Actions was not run. |
+| Stage 2: existing auth/RBAC foundation | PASS | Account, JWT, permission, CORS, and passenger-only saved-request access tests are included in the backend suite. | Journey-request read/write endpoints now require a passenger role. | Official stage mapping cannot be confirmed without the plan. |
+| Stage 3: authentication (requested scope) | PARTIAL | Email/password, sessions, JWT access/refresh, rotation, blacklist logout, inactive-user checks, cookie/CSRF tests, and login throttling tests exist. | New frontend uses memory-only access tokens, HttpOnly rotating refresh cookie transport, CSRF token headers, and preserves credentials on transient refresh errors. Password login ignores stale bearer authentication; cookie refresh/logout do likewise, so expired access tokens cannot block cookie operations. Redis is required when `DEBUG=False`. | Legacy API callers can still use JSON refresh tokens; no Redis service or production URL was available. Only unauthenticated browser smoke was possible; no test credentials were documented or provided for login/logout/refresh/role verification. Rate-limit checks can exceed thresholds during concurrent bursts. No frontend test runner is configured. |
+| Stage 4: route ownership | PARTIAL | Importer ownership is opt-in and limited to an approved operator; unassigned routes remain unowned and admin decisions are preserved. | Public operational routes are hidden when an assigned operator is suspended/deactivated; unassigned eligible routes remain discoverable. | No real approved operator or authoritative operational route data was loaded. |
+| Stage 4: routes | PARTIAL | Route verification/approval requires evidence and eligibility; public route APIs filter for eligible routes and current assigned-operator status. | `import_route_data --operator-license-number` explicitly assigns a batch to an active, approved operator and rejects conflicting, admin-decided, or journey-used ownership. | `routes.json` and `route_stops.json` are empty; authoritative operational route evidence is absent. |
 | Stage 4: stops | PARTIAL | Geography hierarchy, source verification, ordered route stops, GPS evidence, and the 15-stop rule have tests. | Operator-less route access no longer raises an attribute error. | `route_stops.json` is empty; only two unverified shared bus-stop candidates exist. |
-| Stage 5: buses/fleets | PASS | Operator-owned fleet CRUD, bus assignment, cross-operator isolation, and inactive-bus rules are tested. | The missing approval gate on bus/fleet detail writes is fixed above. | Requires an approved operator profile for operational writes. |
-| Stage 6: journeys | PARTIAL (data-blocked) | Uses `TripSchedule`; APIs validate owner, eligible route, route-section stops, schedules, statuses, and conflicts. A full endpoint workflow test passes with test-only fixtures. | Corrected status transitions, completion timing, ownership, conflict handling, pagination, and local datetime edits. | No eligible approved route data exists for a real operator-created journey. SQLite cannot verify row-lock concurrency. |
-| Stage 7: customer discovery | PARTIAL (data-blocked) | Search/details/stops filter eligible schedules, ordered sections, dates, status, bus identifiers, and pagination. The fixture workflow reaches customer search/details/stops. | Route-stop endpoint eligibility is consistent with public route detail/search. | No real eligible journey data; verified live GPS tracking is not implemented. |
+| Stage 5: operators/buses/fleets | PARTIAL | Operator registration, admin approval/rejection, owner isolation, fleet CRUD, bus assignment, invalid bus handling, and inactive-bus rules are tested. | Bus/fleet detail writes require approved operators while preserving admin access. | Operational use requires administrator-reviewed operator and bus records; no operational records were loaded or validated in this audit. |
+| Stage 6: journeys | PARTIAL (data/infrastructure-blocked) | Uses `TripSchedule`; APIs validate owner, eligible route, route-section stops, schedules, statuses, and conflicts. A full endpoint workflow test passes with test-only fixtures. | Corrected status transitions, completion timing, ownership, conflict handling, pagination, and local datetime edits. A PostgreSQL-only concurrency regression now exists. | No eligible approved route data. The PostgreSQL test is skipped on SQLite; seat booking/inventory is not implemented (`JourneyRequest` is a saved selection, not a reservation). |
+| Stage 7: customer discovery | PARTIAL (data/infrastructure-blocked) | Search/details/stops filter eligible schedules, ordered sections, dates, status, bus identifiers, and pagination. UI loading, empty, success, and error states exist; fixture workflow reaches search/details/stops. Saved passenger selections are role-restricted and identical repeated pairs are idempotent. | Route-stop endpoint eligibility is consistent with public route detail/search; no-stop, dashboard-loading, and stale route-stop response states are clearer. | No real eligible journey data. Tracking app is a placeholder; live GPS provider/device is not connected. Journey-search/detail UI was not browser-tested; the current shared browser page returned `chrome-error://chromewebdata/`. |
 
 ## Real journey data readiness
 
@@ -186,6 +185,16 @@ geography endpoints, verified geography ancestry, admin verification for the
 route and each route stop, and GPS verification/provenance for every supplied
 route-stop coordinate.
 
+There is no static timetable/schedule importer. The route JSON imports only
+unapproved route and ordered-stop candidates; after review and route approval,
+an approved operator creates schedules through the application with an owned
+active bus, route, boarding/destination stops, service date, departure/arrival
+times, and fare. Before that workflow can use real operations, the operator or
+authorized data provider must supply licensed, dated timetable evidence and
+stop mappings. If the provider supplies GTFS, its route/trip/stop-time/calendar
+records must be reconciled to the JSON route and geography-stop codes; the
+bundled `sample_gtfs/` files are synthetic and must not be used.
+
 ### Safe loading workflow
 
 Use official/authoritative, licensed geography and route timetable/stop-order
@@ -281,9 +290,14 @@ source files, backup, and administrator review. See
 - The cookie refresh/logout flow has focused `APIClient(enforce_csrf_checks=True)`
   coverage. Refresh tokens rotate and old tokens fail. Invalid/expired 400/401
   responses clear client credentials; transient network/5xx failures preserve
-  them for retry. The client uses an in-tab queue and the Web Locks API where
-  available to coordinate refreshes across tabs. Browsers without Web Locks
-  retain only the in-tab queue, so a cross-tab rotation race remains possible.
+  them for retry. Password login ignores bearer authentication, while cookie
+  refresh and logout skip it, allowing an expired bearer access token to
+  coexist with login and refresh-cookie revocation. Legacy bearer refresh
+  still authenticates the bearer and checks refresh-token identity. The
+  client uses an in-tab queue and the Web Locks API where available to
+  coordinate refreshes across tabs. Browsers without Web Locks retain only the
+  in-tab queue, so a cross-tab rotation race remains possible. Browser login
+  was not tested.
 - Logout always attempts server revocation, clears client state in `finally`,
   and surfaces a warning if the API request fails. On a network outage the
   browser cannot revoke an HttpOnly cookie; it may remain usable until expiry
@@ -297,10 +311,54 @@ source files, backup, and administrator review. See
   60/hour anonymous and 300/hour authenticated throttles. The counter
   increment is atomic for the configured backend, but threshold reads and
   failed-login increments are separate operations; concurrent bursts can
-  exceed a configured threshold. No Redis service/production URL was supplied
-  or tested, so multi-process behavior is supported by configuration but not
-  demonstrated. Do not claim deployed distributed throttling until Redis is
-  configured and tested in the target environment.
+  exceed a configured threshold. This environment has `DEBUG=True`, SQLite,
+  and `LocMemCache`; no Redis service or production URL is available. With
+  `DEBUG=False`, missing `REDIS_URL` raises `ImproperlyConfigured`. Pointing
+  the configured Redis cache at the unavailable local Redis port raised a
+  connection error instead of falling back to process-local memory. Shared
+  cache rate limiting was not tested; do not claim deployed distributed
+  throttling until Redis is configured and exercised in the target environment.
+- Reproducible Redis rate-limit test (not run here): use a disposable Redis
+  instance/database (for example DB 15), never a production endpoint; override
+  settings in the PowerShell process and point Django at a fresh SQLite file:
+
+```powershell
+Set-Location C:\Bus_trip_aleart\BusTripAlert_Project\backend
+$testDir = Join-Path $env:TEMP ("bta-redis-smoke-" + [guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $testDir | Out-Null
+$dbPath = (Join-Path $testDir 'db.sqlite3').Replace('\', '/')
+$env:DEBUG = 'False'
+$env:SECRET_KEY = 'local-only-test-key'
+$env:SECURE_SSL_REDIRECT = 'False'
+$env:ALLOWED_HOSTS = '127.0.0.1,localhost'
+$env:DATABASE_URL = "sqlite:///$dbPath"
+$env:REDIS_URL = 'redis://127.0.0.1:6379/15'
+$env:LOGIN_RATE_LIMIT_MAX_ATTEMPTS = '5'
+$env:LOGIN_RATE_LIMIT_WINDOW_SECONDS = '300'
+.\.venv\Scripts\python.exe manage.py migrate --noinput
+```
+
+  From this same PowerShell process, start both servers so they inherit these
+  process-local overrides:
+
+```powershell
+$python = (Resolve-Path .\.venv\Scripts\python.exe).Path
+$server1 = Start-Process -FilePath $python -ArgumentList 'manage.py runserver --noreload 127.0.0.1:8001' -WorkingDirectory $PWD.Path -PassThru
+$server2 = Start-Process -FilePath $python -ArgumentList 'manage.py runserver --noreload 127.0.0.1:8002' -WorkingDirectory $PWD.Path -PassThru
+$email = "rate-smoke-$([guid]::NewGuid().ToString('N'))@example.invalid"
+$body = @{ email = $email; password = 'Not-A-Real-Password-For-Rate-Test' } | ConvertTo-Json -Compress
+1..5 | ForEach-Object {
+  & curl.exe -sS -o NUL -w '%{http_code}\n' -H 'Content-Type: application/json' --data-binary $body 'http://127.0.0.1:8001/api/v1/accounts/token/'
+}
+& curl.exe -sS -o NUL -w '%{http_code}\n' -H 'Content-Type: application/json' --data-binary $body 'http://127.0.0.1:8002/api/v1/accounts/token/'
+```
+
+  Wait until both servers have started before sending requests. Expect five
+  `401`s then `429`. The random nonexistent identity avoids account creation;
+  a `401` on the sixth indicates that the counter was not shared. This writes
+  only to the disposable SQLite file and isolated Redis DB. Stop the two
+  server processes using the returned `$server1.Id` and `$server2.Id`, then
+  remove only the generated temp directory after verifying its path.
 - CORS and CSRF origins are explicit settings, credentials are enabled only
   for configured origins, refresh/session cookies are HttpOnly and SameSite
   Lax by default, and production (`DEBUG=False`) enables secure cookies, HTTPS
@@ -310,17 +368,98 @@ source files, backup, and administrator review. See
   `JWT_REFRESH_COOKIE_SECURE=True`, exact credentialed CORS origins, and
   matching trusted CSRF origins; do not use wildcard origins with credentials.
 - Operator ownership and role gates are enforced by APIs; approved status is
-  required for operational writes. Public route and journey endpoints expose
-  only approved/eligible data. No tracked `.env`, database, PEM, or key file
-  was found; no secret values were read or reported.
+  required for operational writes. Public route and journey endpoints also
+  recheck current operator approval and account activity, and journey exposure
+  requires the schedule, route, and bus to share the same operator. Suspended
+  or deactivated operators' routes remain owned and preserve admin decisions
+  but are no longer exposed as operational service. Explicitly unassigned,
+  eligible route candidates remain unowned and discoverable. No tracked `.env`,
+  database, PEM, or key file was found; no secret values were read or reported.
 - Current local configuration resolves to SQLite with `DEBUG=True`. The
   repository optionally supports PostgreSQL via `DATABASE_URL` and includes
   `psycopg`.
   Schedule create/update use `transaction.atomic()` and
   `select_for_update()` on the bus row. This is a row lock on PostgreSQL, but
-  no PostgreSQL concurrency test or production database target is configured.
-  SQLite ignores `select_for_update`; sequential overlap validation passes,
-  but concurrency safety is **not verified or claimed**.
+  `PostgreSQLScheduleConcurrencyTests` exercises two overlapping concurrent
+  journey creates using independent request threads. That test is skipped on
+  SQLite and no PostgreSQL service was available to run it, so concurrency safety is
+  **not verified or claimed**. SQLite ignores `select_for_update`; sequential
+  overlap validation passes.
+- Reproducible isolated PostgreSQL command (not run here): provide a disposable
+  PostgreSQL instance and a dedicated base test database/user with permission
+  to create and drop Django's temporary test database. Set environment
+  overrides in PowerShell; do not edit `.env` or use a production URL:
+
+```powershell
+Set-Location C:\Bus_trip_aleart\BusTripAlert_Project\backend
+$env:DEBUG = 'True'
+$env:SECRET_KEY = 'local-only-test-key'
+$env:REDIS_URL = ''
+$env:DATABASE_URL = 'postgresql://<test-user>:<url-encoded-password>@127.0.0.1:5432/bustripalert_concurrency'
+.\.venv\Scripts\python.exe manage.py test apps.routes.tests.PostgreSQLScheduleConcurrencyTests
+```
+
+  `manage.py test` creates/migrates/drops the test database; verify the
+  configured connection is the disposable service before running. The
+  PostgreSQL-only test skips when the selected backend is SQLite.
+- The `tracking` app's model/view files are placeholders and its URL patterns
+  are empty. Customer APIs return `live_tracking_available: false`; the UI
+  explicitly warns that running status is operator-entered, not GPS-derived.
+  Live tracking requires a real provider/device, authorized bus-to-device
+  mapping, documented authenticated telemetry ingestion with timestamped
+  coordinates, and stale/invalid reading handling. None is configured.
+- The booking app contains saved `JourneyRequest` stop selections, not tickets
+  or seat reservations. Bus capacity is stored, but no seat inventory or
+  reservation transaction exists.
+- Saved journey-request APIs require a passenger role. Repeating the same
+  ordered pickup/destination pair returns the existing saved request rather
+  than inserting another row. The view locks the user's row inside a
+  transaction where supported; no unique constraint or migration was added.
+  Concurrent duplicate behavior has not been tested against PostgreSQL.
+- Live GPS telemetry and seat reservation/ticketing are not implemented or
+  included in the verified Stage 1–7 scope; do not treat them as completed
+  features or add them without explicit requirements and external integration
+  details.
+
+## Verification snapshot (2026-12-17)
+
+- Final full-suite rerun used Python 3.14 resolved from `PATH` and ran 160 tests
+  in 393.761 seconds: 159 passed and one
+  PostgreSQL-only concurrency test was skipped on SQLite. Focused cookie/bearer
+  authentication tests passed (13); a 16-test auth and operator-visibility
+  regression run also passed. Route ownership/import tests passed (4), and the
+  isolated Stage 6–7 admin-to-customer workflow passed (1).
+- Focused `python manage.py test apps.bookings.tests` passed all 4 tests,
+  covering passenger-only read/write access, duplicate idempotency, demo
+  request ownership, and invalid stop pairs.
+- An intermediate 121-test focused run had one failure because a provisional
+  route filter hid an eligible unassigned route (119 passed, 1 failed, 1
+  PostgreSQL skip). The filter was narrowed; the unassigned-route test and
+  suspended/deactivated-operator regressions passed in the final 16-test
+  targeted run and in the full suite.
+- The final Django system check and migration-drift check passed. Geography
+  validation passed for 11 source records; route validation found 0 route
+  candidates and 0 route-stop records. The frontend production build passed
+  (126 modules); no frontend test or lint scripts are configured. These
+  source files do not supply operational routes, verified stops, or live GPS.
+- This environment uses SQLite with `DEBUG=True`. Local Redis and PostgreSQL
+  services are unavailable; Docker CLI and tracked Docker/Compose setup are
+  also absent. Production mode requires `REDIS_URL`; without it
+  Django refuses startup, and an unavailable Redis endpoint fails explicitly
+  rather than falling back to process-local cache. Shared-cache behavior and
+  PostgreSQL concurrency were not verified. The PostgreSQL-only test is
+  skipped against SQLite. The integrated browser reached the frontend and
+  backend health endpoint, rendered login, redirected unauthenticated
+  admin/operator/passenger dashboard requests to login, and returned 401 for
+  the protected profile API. No documented/provided test credentials were
+  available, so authenticated login/logout/refresh and role tests were not run.
+  Unauthenticated app startup logged two HTTP 400 console responses; no
+  successful refresh was inferred. The shared browser page in the current
+  follow-up returned `chrome-error://chromewebdata/`; no live UI verification
+  of the additional dashboard/search changes was possible.
+
+See [IMPLEMENTATION_REPORT.md](./IMPLEMENTATION_REPORT.md) for individual
+commands, durations, and exact results.
 
 ## Manual end-to-end readiness flow (not demonstrated)
 

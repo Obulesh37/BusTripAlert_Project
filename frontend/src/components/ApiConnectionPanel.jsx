@@ -42,7 +42,7 @@ export default function ApiConnectionPanel() {
     <div className="bta-card p-4">
       <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
         <div>
-          <h2 className="h5 fw-bold mb-1">Backend API &amp; CORS Connection Test</h2>
+          <h2 className="h5 fw-bold mb-1" id="service-status-heading">Service connection</h2>
           <p className="small text-muted mb-0">
             Live round-trip check to <code>{API_BASE_URL}/api/v1/health/</code>
           </p>
@@ -58,7 +58,9 @@ export default function ApiConnectionPanel() {
       </div>
 
       {state.loading ? (
-        <div className="text-muted small">Contacting backend health endpoint...</div>
+        <div className="text-muted small" role="status" aria-live="polite">
+          Contacting backend health endpoint...
+        </div>
       ) : state.ok && state.data ? (
         <div className="alert alert-success mb-0 small">
           <div className="fw-bold mb-1">
@@ -71,7 +73,7 @@ export default function ApiConnectionPanel() {
           </div>
         </div>
       ) : (
-        <div className="alert alert-danger mb-0 small">
+        <div className="alert alert-danger mb-0 small" role="alert">
           Connection failed: {state.error}
         </div>
       )}

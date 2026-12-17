@@ -31,38 +31,63 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="container py-5">
-      <div className="row justify-content:center justify-content-center">
-        <div className="col-md-6 col-lg-5">
-          <div className="bta-card p-4">
-            <h1 className="h4 fw-bold mb-1">Sign In to BusTripAlert</h1>
-            <p className="small text-muted mb-4">
-              Authenticate via JWT access and rotating refresh tokens.
+    <div className="container py-5 bta-auth-layout">
+      <div className="row g-4 align-items-stretch justify-content-center">
+        <div className="col-lg-5">
+          <aside className="bta-auth-aside">
+            <span className="bta-home-kicker bta-home-kicker--dark">
+              <i className="bi bi-shield-check" aria-hidden="true" />
+              Secure access
+            </span>
+            <h1 className="h2 fw-bold">Welcome back.</h1>
+            <p className="bta-muted-copy">
+              Sign in to open the workspace for your account. Your role determines
+              which management tools are available.
+            </p>
+            <div className="d-flex align-items-start gap-3 mt-3">
+              <i className="bi bi-person-check fs-4" aria-hidden="true" />
+              <p className="small bta-muted-copy mb-0">
+                Operator tools require administrator approval. Passenger and
+                administrator access remain role-restricted.
+              </p>
+            </div>
+          </aside>
+        </div>
+        <div className="col-lg-6">
+          <section className="bta-card bta-auth-panel" aria-labelledby="login-heading">
+            <h2 className="h3 fw-bold mb-1" id="login-heading">Sign in</h2>
+            <p className="small bta-muted-copy mb-4">
+              Use the email address linked to your account.
             </p>
 
-            {error && <div className="alert alert-danger small">{error}</div>}
+            {error && <div className="alert alert-danger small" role="alert" aria-live="polite">{error}</div>}
 
             <form onSubmit={handleSubmit}>
               <div className="mb-3">
-                <label className="form-label fw-semibold">Email Address</label>
+                <label className="form-label" htmlFor="login-email">Email address</label>
                 <input
+                  id="login-email"
                   type="email"
                   className="form-control"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   required
+                  autoComplete="email"
+                  inputMode="email"
                   placeholder="you@example.com"
                 />
               </div>
 
               <div className="mb-4">
-                <label className="form-label fw-semibold">Password</label>
+                <label className="form-label" htmlFor="login-password">Password</label>
                 <input
+                  id="login-password"
                   type="password"
                   className="form-control"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   required
+                  autoComplete="current-password"
                   placeholder="Enter your password"
                 />
               </div>
@@ -71,17 +96,17 @@ export default function LoginPage() {
                 type="submit"
                 className="btn btn-bta-primary w-100"
                 disabled={submitting}
+                aria-busy={submitting}
               >
-                {submitting ? 'Signing In...' : 'Sign In'}
+                {submitting ? 'Signing in…' : 'Sign in'}
               </button>
             </form>
 
-            <hr className="my-4" />
-            <div className="d-flex justify-content-between small">
-              <Link to="/register">Register as Passenger</Link>
-              <Link to="/register/operator">Register as Operator</Link>
+            <div className="border-top mt-4 pt-3 small d-flex flex-wrap justify-content-between gap-2">
+              <Link to="/register">Create a passenger account</Link>
+              <Link to="/register/operator">Apply as an operator</Link>
             </div>
-          </div>
+          </section>
         </div>
       </div>
     </div>

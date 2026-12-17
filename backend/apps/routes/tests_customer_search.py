@@ -294,6 +294,52 @@ class CustomerJourneySearchTests(TestCase):
             200,
         )
 
+    def assert_public_operational_data_is_hidden(self):
+        routes = self.client_api.get('/api/v1/routes/')
+        self.assertEqual(routes.status_code, 200, routes.data)
+        self.assertNotIn(
+            self.route.id,
+            [item['id'] for item in routes.data['data']['routes']],
+        )
+        route_search = self.client_api.get('/api/v1/routes/search/?q=Search')
+        self.assertEqual(route_search.status_code, 200, route_search.data)
+        self.assertNotIn(
+            self.route.id,
+            [item['id'] for item in route_search.data['data']['routes']],
+        )
+        for path in (
+            f'/api/v1/routes/{self.route.id}/',
+            f'/api/v1/routes/{self.route.id}/map/',
+            f'/api/v1/routes/{self.route.id}/stops/',
+            f'/api/v1/routes/{self.route.id}/eligibility/',
+        ):
+            with self.subTest(path=path):
+                self.assertEqual(self.client_api.get(path).status_code, 404)
+
+        journeys = self.search()
+        self.assertEqual(journeys.status_code, 200, journeys.data)
+        self.assertEqual(journeys.data['data']['journeys'], [])
+        self.assertEqual(
+            self.client_api.get(f'/api/v1/journeys/{self.journey.id}/').status_code,
+            404,
+        )
+        self.assertEqual(
+            self.client_api.get(f'/api/v1/journeys/{self.journey.id}/stops/').status_code,
+            404,
+        )
+
+    def test_suspended_operator_routes_and_journeys_are_not_public(self):
+        self.operator.approval_status = OperatorProfile.ApprovalStatus.SUSPENDED
+        self.operator.save(update_fields=['approval_status'])
+
+        self.assert_public_operational_data_is_hidden()
+
+    def test_deactivated_operator_routes_and_journeys_are_not_public(self):
+        self.operator_user.is_active = False
+        self.operator_user.save(update_fields=['is_active'])
+
+        self.assert_public_operational_data_is_hidden()
+
     def test_invalid_date_time_filter_and_pagination(self):
         self.assertEqual(self.search(date='20-12-2026').status_code, 400)
         self.assertEqual(self.search(departure_time='25:00').status_code, 400)

@@ -115,6 +115,9 @@ class JWTAuthAndRefreshTests(TestCase):
         csrf_response = client.get(reverse('accounts_api:csrf_token'))
         self.assertEqual(csrf_response.status_code, status.HTTP_200_OK)
         csrf_token = csrf_response.data['data']['csrf_token']
+        expired_access = AccessToken.for_user(self.passenger)
+        expired_access.set_exp(lifetime=timedelta(seconds=-1))
+        expired_authorization = f'Bearer {expired_access}'
         csrf_headers = {
             'HTTP_X_CSRFTOKEN': csrf_token,
             'HTTP_X_REFRESH_TOKEN_TRANSPORT': 'cookie',
@@ -127,6 +130,7 @@ class JWTAuthAndRefreshTests(TestCase):
                 'password': 'JwtStrongPass!2026',
             },
             format='json',
+            HTTP_AUTHORIZATION=expired_authorization,
             **csrf_headers,
         )
         self.assertEqual(login_response.status_code, status.HTTP_200_OK)
@@ -144,6 +148,7 @@ class JWTAuthAndRefreshTests(TestCase):
         profile_response = client.get(reverse('accounts_api:profile'))
         self.assertEqual(profile_response.status_code, status.HTTP_200_OK)
 
+        client.credentials(HTTP_AUTHORIZATION=expired_authorization)
         refresh_response = client.post(
             reverse('accounts_api:token_refresh'),
             data={},
@@ -155,7 +160,7 @@ class JWTAuthAndRefreshTests(TestCase):
         self.assertNotEqual(client.cookies['bta_refresh_token'].value, original_refresh)
 
         new_refresh = client.cookies['bta_refresh_token'].value
-        client.credentials()
+        client.credentials(HTTP_AUTHORIZATION=expired_authorization)
         logout_response = client.post(
             reverse('accounts_api:logout'),
             data={},
@@ -171,6 +176,41 @@ class JWTAuthAndRefreshTests(TestCase):
             format='json',
         )
         self.assertEqual(reuse_response.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_cookie_transport_clears_expired_refresh_cookie(self):
+        client = APIClient(enforce_csrf_checks=True)
+        csrf_response = client.get(reverse('accounts_api:csrf_token'))
+        csrf_token = csrf_response.data['data']['csrf_token']
+        expired = RefreshToken.for_user(self.passenger)
+        expired.set_exp(lifetime=timedelta(seconds=-1))
+        client.cookies['bta_refresh_token'] = str(expired)
+
+        response = client.post(
+            reverse('accounts_api:token_refresh'),
+            data={},
+            format='json',
+            HTTP_X_CSRFTOKEN=csrf_token,
+            HTTP_X_REFRESH_TOKEN_TRANSPORT='cookie',
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+        self.assertEqual(client.cookies['bta_refresh_token'].value, '')
+
+    def test_session_login_ignores_expired_bearer_authorization(self):
+        expired_access = AccessToken.for_user(self.passenger)
+        expired_access.set_exp(lifetime=timedelta(seconds=-1))
+
+        response = self.api_client.post(
+            reverse('accounts_api:login'),
+            data={
+                'email': self.passenger.email,
+                'password': 'JwtStrongPass!2026',
+            },
+            format='json',
+            HTTP_AUTHORIZATION=f'Bearer {expired_access}',
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
 
     def test_cookie_transport_requires_csrf_token(self):
         client = APIClient(enforce_csrf_checks=True)

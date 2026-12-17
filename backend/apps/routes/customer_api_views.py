@@ -7,6 +7,7 @@ from rest_framework.views import APIView
 
 from apps.accounts.api_views import api_error, api_success
 from apps.geography.models import BusStop
+from apps.operators.models import OperatorProfile
 from apps.routes.models import Route, RouteStop, TripSchedule
 
 
@@ -23,8 +24,12 @@ def _public_schedule_queryset():
     now = timezone.now()
     return (
         TripSchedule.objects.select_related(
+            'operator',
+            'operator__user',
             'bus',
             'route',
+            'route__operator',
+            'route__operator__user',
             'boarding_stop',
             'destination_stop',
             'boarding_stop__geography_stop',
@@ -33,6 +38,8 @@ def _public_schedule_queryset():
         .filter(
             route__is_active=True,
             route__approval_status=Route.ApprovalStatus.APPROVED,
+            operator__approval_status=OperatorProfile.ApprovalStatus.APPROVED,
+            operator__user__is_active=True,
             bus__is_active=True,
             bus__status='ACTIVE',
             status__in=(TripSchedule.Status.SCHEDULED, TripSchedule.Status.IN_PROGRESS),
@@ -51,6 +58,8 @@ def _public_schedule_queryset():
             boarding_stop__route_id=F('route_id'),
             destination_stop__route_id=F('route_id'),
         )
+        .filter(operator_id=F('route__operator_id'))
+        .filter(operator_id=F('bus__operator_id'))
     )
 
 
@@ -66,6 +75,11 @@ def _valid_public_schedule(schedule):
     return bool(
         schedule.route.is_active
         and schedule.route.approval_status == Route.ApprovalStatus.APPROVED
+        and schedule.route.has_active_approved_operator
+        and schedule.operator_id == schedule.route.operator_id
+        and schedule.operator_id == schedule.bus.operator_id
+        and schedule.operator.is_approved
+        and schedule.operator.user.is_active
         and schedule.route.eligibility()['eligible']
         and schedule.bus.is_active
         and schedule.bus.status == schedule.bus.Status.ACTIVE
@@ -200,6 +214,8 @@ class CustomerJourneySearchAPIView(APIView):
         stop_rows = RouteStop.objects.filter(
             route__is_active=True,
             route__approval_status=Route.ApprovalStatus.APPROVED,
+            route__operator__approval_status=OperatorProfile.ApprovalStatus.APPROVED,
+            route__operator__user__is_active=True,
             is_active=True,
             geography_stop_id__in=(source_id, destination_id),
         ).values_list('route_id', 'geography_stop_id', 'sequence')

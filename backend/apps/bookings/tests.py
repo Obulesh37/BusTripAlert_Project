@@ -67,6 +67,58 @@ class JourneyRequestAPITests(TestCase):
         other_list = other_client.get('/api/v1/bookings/journey-requests/')
         self.assertEqual(other_list.data['data']['journey_requests'], [])
 
+    def test_duplicate_journey_request_returns_existing_record(self):
+        payload = {
+            'pickup_stop': self.pickup.pk,
+            'destination_stop': self.destination.pk,
+        }
+        first = self.client_api.post(
+            '/api/v1/bookings/journey-requests/',
+            payload,
+            format='json',
+        )
+        duplicate = self.client_api.post(
+            '/api/v1/bookings/journey-requests/',
+            payload,
+            format='json',
+        )
+
+        self.assertEqual(first.status_code, 201)
+        self.assertEqual(duplicate.status_code, 200)
+        self.assertIn('already saved', duplicate.data['message'])
+        self.assertEqual(
+            duplicate.data['data']['journey_request']['id'],
+            first.data['data']['journey_request']['id'],
+        )
+        self.assertEqual(JourneyRequest.objects.count(), 1)
+
+    def test_only_passengers_can_read_or_create_journey_requests(self):
+        for role in (User.Role.OPERATOR, User.Role.ADMIN):
+            with self.subTest(role=role):
+                user = User.objects.create_user(
+                    email=f'{role.lower()}-journey@example.com',
+                    password='JourneyStrong!2026',
+                    role=role,
+                )
+                client = APIClient()
+                client.force_authenticate(user=user)
+
+                self.assertEqual(
+                    client.get('/api/v1/bookings/journey-requests/').status_code,
+                    403,
+                )
+                response = client.post(
+                    '/api/v1/bookings/journey-requests/',
+                    {
+                        'pickup_stop': self.pickup.pk,
+                        'destination_stop': self.destination.pk,
+                    },
+                    format='json',
+                )
+                self.assertEqual(response.status_code, 403)
+
+        self.assertEqual(JourneyRequest.objects.count(), 0)
+
     def test_rejects_same_stop_and_mixed_demo_or_unverified_records(self):
         same_stop = self.client_api.post('/api/v1/bookings/journey-requests/', {
             'pickup_stop': self.pickup.pk,

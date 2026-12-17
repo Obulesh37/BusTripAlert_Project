@@ -67,6 +67,7 @@ export default function RouteMasterPage() {
   const [selected, setSelected] = useState(null);
   const [stops, setStops] = useState([]);
   const [mapData, setMapData] = useState(null);
+  const [mapError, setMapError] = useState('');
   const [eligibility, setEligibility] = useState(null);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
@@ -126,6 +127,7 @@ export default function RouteMasterPage() {
     setSelected(route);
     setStops(route.stops || []);
     setMapData(null);
+    setMapError('');
     setEligibility(route.eligibility || null);
     setError('');
     setMessage('');
@@ -150,8 +152,8 @@ export default function RouteMasterPage() {
         try {
           const mapResponse = await routeApi.map(route.id);
           setMapData(mapResponse.data?.data || null);
-        } catch {
-          setMapData(null);
+        } catch (err) {
+          setMapError(extractApiErrorMessage(err, 'Could not load the verified map preview.'));
         }
       }
     } catch (err) {
@@ -254,6 +256,7 @@ export default function RouteMasterPage() {
       setError('Provide a rejection reason.');
       return;
     }
+    if (!window.confirm(`Reject route "${selected.name}"?`)) return;
     setError('');
     setMessage('');
     try {
@@ -342,15 +345,17 @@ export default function RouteMasterPage() {
         <h1 className="h3 fw-bold mb-1">Routes, Stops & GPS Verification</h1>
         <p className="mb-0 text-white-50">Only eligible, approved routes are available to journeys.</p>
       </div>
-      {error && <div className="alert alert-danger">{error}</div>}
-      {message && <div className="alert alert-success">{message}</div>}
+      {error && <div className="alert alert-danger" role="alert">{error}</div>}
+      {message && <div className="alert alert-success" role="status">{message}</div>}
 
       <div className="bta-card p-4 mb-4">
         <div className="row g-3 align-items-end">
           <div className="col-md-8">
-            <label className="form-label fw-semibold">Search route master</label>
+            <label className="form-label" htmlFor="route-master-search">Search routes</label>
             <input
+              id="route-master-search"
               className="form-control"
+              type="search"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               placeholder="Search Vijayawada, Hyderabad, or route identifier"
@@ -368,12 +373,12 @@ export default function RouteMasterPage() {
           <h2 className="h5 fw-bold">Create Route Draft</h2>
           <div className="row g-3">
             <div className="col-md-2">
-              <label className="form-label">Route name</label>
-              <input className="form-control" value={routeForm.name} minLength="2" required onChange={(event) => setRouteForm({ ...routeForm, name: event.target.value })} />
+              <label className="form-label" htmlFor="route-draft-name">Route name</label>
+              <input id="route-draft-name" className="form-control" value={routeForm.name} minLength="2" maxLength="150" required onChange={(event) => setRouteForm({ ...routeForm, name: event.target.value })} />
             </div>
             <div className="col-md-3">
-              <label className="form-label">Origin bus stop</label>
-              <select className="form-select" value={routeForm.origin_stop} required onChange={(event) => setRouteForm({ ...routeForm, origin_stop: event.target.value })}>
+              <label className="form-label" htmlFor="route-draft-origin">Origin bus stop</label>
+              <select id="route-draft-origin" className="form-select" value={routeForm.origin_stop} required onChange={(event) => setRouteForm({ ...routeForm, origin_stop: event.target.value })}>
                 <option value="">Select verified stop</option>
                 {masterStops.filter((stop) => stop.is_verified && stop.is_active).map((stop) => (
                   <option value={stop.id} key={`origin-${stop.id}`}>{stop.name} — {stop.city_name}</option>
@@ -381,8 +386,8 @@ export default function RouteMasterPage() {
               </select>
             </div>
             <div className="col-md-3">
-              <label className="form-label">Destination bus stop</label>
-              <select className="form-select" value={routeForm.destination_stop} required onChange={(event) => setRouteForm({ ...routeForm, destination_stop: event.target.value })}>
+              <label className="form-label" htmlFor="route-draft-destination">Destination bus stop</label>
+              <select id="route-draft-destination" className="form-select" value={routeForm.destination_stop} required onChange={(event) => setRouteForm({ ...routeForm, destination_stop: event.target.value })}>
                 <option value="">Select verified stop</option>
                 {masterStops.filter((stop) => stop.is_verified && stop.is_active).map((stop) => (
                   <option value={stop.id} key={`destination-${stop.id}`}>{stop.name} — {stop.city_name}</option>
@@ -390,12 +395,12 @@ export default function RouteMasterPage() {
               </select>
             </div>
             <div className="col-md-1">
-              <label className="form-label">KM</label>
-              <input className="form-control" type="number" min="0" step="0.01" value={routeForm.distance_km} onChange={(event) => setRouteForm({ ...routeForm, distance_km: event.target.value })} />
+              <label className="form-label" htmlFor="route-draft-distance">Distance (km)</label>
+              <input id="route-draft-distance" className="form-control" type="number" min="0" step="0.01" value={routeForm.distance_km} onChange={(event) => setRouteForm({ ...routeForm, distance_km: event.target.value })} />
             </div>
             <div className="col-md-1">
-              <label className="form-label">Minutes</label>
-              <input className="form-control" type="number" min="1" value={routeForm.estimated_duration_minutes} onChange={(event) => setRouteForm({ ...routeForm, estimated_duration_minutes: event.target.value })} />
+              <label className="form-label" htmlFor="route-draft-duration">Estimated duration (minutes)</label>
+              <input id="route-draft-duration" className="form-control" type="number" min="1" value={routeForm.estimated_duration_minutes} onChange={(event) => setRouteForm({ ...routeForm, estimated_duration_minutes: event.target.value })} />
             </div>
             <div className="col-md-2 d-grid align-self-end">
               <button type="submit" className="btn btn-bta-primary">Create draft</button>
@@ -409,9 +414,9 @@ export default function RouteMasterPage() {
 
       <div className="row g-4">
         <div className="col-lg-5">
-          <div className="bta-card p-4">
+          <div className="bta-card p-4" aria-busy={loading}>
             <h2 className="h5 fw-bold">{routeListHeading} ({routes.length})</h2>
-            {loading && <p className="text-muted">Loading routes...</p>}
+            {loading && <p className="text-muted" role="status">Loading routes…</p>}
             {routes.map((route) => (
               <button
                 type="button"
@@ -427,7 +432,7 @@ export default function RouteMasterPage() {
                 {!route.eligibility?.eligible && <span className="badge text-bg-danger ms-2">Incomplete</span>}
               </button>
             ))}
-            {!loading && routes.length === 0 && <p className="text-muted mb-0">No routes found.</p>}
+            {!loading && !error && routes.length === 0 && <p className="text-muted mb-0">No routes found.</p>}
             {routePagination?.total_pages > 1 && (
               <div className="d-flex justify-content-between align-items-center mt-3">
                 <button
@@ -475,11 +480,14 @@ export default function RouteMasterPage() {
                     </button>
                     {selected.approval_status !== 'APPROVED' && (
                       <>
+                        <label className="visually-hidden" htmlFor="route-rejection-reason">Rejection reason</label>
                         <input
+                          id="route-rejection-reason"
                           className="form-control form-control-sm"
                           placeholder="Rejection reason"
                           value={routeRejectionReason}
                           onChange={(event) => setRouteRejectionReason(event.target.value)}
+                          maxLength="1000"
                         />
                         <button type="button" className="btn btn-sm btn-outline-danger" onClick={rejectRoute}>
                           Reject route
@@ -519,26 +527,27 @@ export default function RouteMasterPage() {
               {isAdmin && selected.approval_status !== 'APPROVED' && (
                 <div className="border rounded p-3 mb-4">
                   <h3 className="h6 fw-bold">Route verification evidence</h3>
-                  <label className="form-label">Authoritative route source name</label>
-                  <input className="form-control mb-2" maxLength="150" value={routeEvidenceName} onChange={(event) => setRouteEvidenceName(event.target.value)} placeholder="Official operator timetable" />
-                  <label className="form-label">Authoritative route source URL</label>
-                  <input className="form-control mb-2" type="url" value={routeEvidence} onChange={(event) => setRouteEvidence(event.target.value)} placeholder="https://official-source/route" />
-                  <label className="form-label">Verification notes/evidence</label>
-                  <textarea className="form-control mb-2" rows="2" maxLength="4000" value={routeNotes} onChange={(event) => setRouteNotes(event.target.value)} />
+                  <label className="form-label" htmlFor="route-evidence-name">Authoritative route source name</label>
+                  <input id="route-evidence-name" className="form-control mb-2" maxLength="150" value={routeEvidenceName} onChange={(event) => setRouteEvidenceName(event.target.value)} placeholder="Official operator timetable" />
+                  <label className="form-label" htmlFor="route-evidence-url">Authoritative route source URL</label>
+                  <input id="route-evidence-url" className="form-control mb-2" type="url" value={routeEvidence} onChange={(event) => setRouteEvidence(event.target.value)} placeholder="https://official-source/route" />
+                  <label className="form-label" htmlFor="route-evidence-notes">Verification notes/evidence</label>
+                  <textarea id="route-evidence-notes" className="form-control mb-2" rows="2" maxLength="4000" value={routeNotes} onChange={(event) => setRouteNotes(event.target.value)} />
                   {isAdmin && (
                     <>
-                      <label className="form-label">Verified GeoJSON LineString</label>
+                      <label className="form-label" htmlFor="route-geometry-json">Verified GeoJSON LineString</label>
                       <textarea
+                        id="route-geometry-json"
                         className="form-control font-monospace mb-2"
                         rows="5"
                         value={geometryJson}
                         onChange={(event) => setGeometryJson(event.target.value)}
                         placeholder='{"type":"LineString","coordinates":[[80.6,16.5],[78.4,17.4]]}'
                       />
-                      <label className="form-label">Geometry source name</label>
-                      <input className="form-control mb-2" maxLength="150" value={geometrySourceName} onChange={(event) => setGeometrySourceName(event.target.value)} />
-                      <label className="form-label">Independent geometry source URL (optional if geometry omitted)</label>
-                      <input className="form-control mb-2" type="url" value={geometryEvidence} onChange={(event) => setGeometryEvidence(event.target.value)} placeholder="https://source/verified-geometry" />
+                      <label className="form-label" htmlFor="geometry-source-name">Geometry source name</label>
+                      <input id="geometry-source-name" className="form-control mb-2" maxLength="150" value={geometrySourceName} onChange={(event) => setGeometrySourceName(event.target.value)} />
+                      <label className="form-label" htmlFor="geometry-source-url">Independent geometry source URL (optional if geometry omitted)</label>
+                      <input id="geometry-source-url" className="form-control mb-2" type="url" value={geometryEvidence} onChange={(event) => setGeometryEvidence(event.target.value)} placeholder="https://source/verified-geometry" />
                     </>
                   )}
                   <button type="button" className="btn btn-outline-primary btn-sm" onClick={verifyRoute}>Record route verification</button>
@@ -548,8 +557,8 @@ export default function RouteMasterPage() {
               {canEditStops && selected.approval_status !== 'APPROVED' && (
                 <form className="row g-2 align-items-end border rounded p-3 mb-4" onSubmit={addStop}>
                   <div className="col-md-7">
-                    <label className="form-label">Geography master stop</label>
-                    <select className="form-select" value={stopForm.geography_stop} onChange={(event) => setStopForm({ ...stopForm, geography_stop: event.target.value })} required>
+                    <label className="form-label" htmlFor="route-stop-geography">Geography master stop</label>
+                    <select id="route-stop-geography" className="form-select" value={stopForm.geography_stop} onChange={(event) => setStopForm({ ...stopForm, geography_stop: event.target.value })} required>
                       <option value="">Select an existing bus stop</option>
                       {masterStops.filter((stop) => stop.is_verified && stop.is_active).map((stop) => (
                         <option value={stop.id} key={stop.id}>{stop.name} — {stop.city_name}</option>
@@ -557,19 +566,23 @@ export default function RouteMasterPage() {
                     </select>
                   </div>
                   <div className="col-md-2">
-                    <label className="form-label">Position</label>
-                    <input className="form-control" type="number" min="1" value={stopForm.sequence || stops.length + 1} onChange={(event) => setStopForm({ ...stopForm, sequence: event.target.value })} required />
+                    <label className="form-label" htmlFor="route-stop-position">Position</label>
+                    <input id="route-stop-position" className="form-control" type="number" min="1" value={stopForm.sequence || stops.length + 1} onChange={(event) => setStopForm({ ...stopForm, sequence: event.target.value })} required />
                   </div>
                   <div className="col-md-3"><button className="btn btn-bta-primary w-100" type="submit">Add stop</button></div>
                 </form>
               )}
 
               {mapData && <div className="mb-4"><RouteMapPreview mapData={mapData} /></div>}
-              {!mapData && selected.approval_status !== 'APPROVED' && (
-                <div className="alert alert-info small">Route map is hidden until approval and required verification. Stop GPS evidence can still be reviewed below.</div>
+              {mapError && <div className="alert alert-warning small" role="alert">{mapError}</div>}
+              {!mapData && !mapError && selected.approval_status !== 'APPROVED' && (
+                <div className="alert alert-info small" role="status">Route map is hidden until approval and required verification. Stop GPS evidence can still be reviewed below.</div>
+              )}
+              {!mapData && !mapError && selected.approval_status === 'APPROVED' && (
+                <div className="alert alert-secondary small" role="status">No verified route map coordinates are available for this route.</div>
               )}
 
-              <h3 className="h6 fw-bold">Ordered Stops ({stops.length})</h3>
+              <h3 className="h6 fw-bold">Ordered stops ({stops.length})</h3>
               <ol className="ps-3">
                 {stops.map((stop, index) => (
                   <li className="border-bottom py-3" key={stop.id}>
@@ -588,21 +601,21 @@ export default function RouteMasterPage() {
                       </div>
                       {canEditStops && selected.approval_status !== 'APPROVED' && (
                         <div className="btn-group btn-group-sm align-self-start">
-                          <button type="button" className="btn btn-outline-secondary" disabled={index === 0} onClick={() => reorderStops(index, index - 1)}>↑</button>
-                          <button type="button" className="btn btn-outline-secondary" disabled={index === stops.length - 1} onClick={() => reorderStops(index, index + 1)}>↓</button>
+                          <button type="button" className="btn btn-outline-secondary" aria-label={`Move ${stop.name} up`} disabled={index === 0} onClick={() => reorderStops(index, index - 1)}>↑</button>
+                          <button type="button" className="btn btn-outline-secondary" aria-label={`Move ${stop.name} down`} disabled={index === stops.length - 1} onClick={() => reorderStops(index, index + 1)}>↓</button>
                           <button type="button" className="btn btn-outline-danger" onClick={() => removeStop(stop)}>Remove</button>
                         </div>
                       )}
                     </div>
                     {isAdmin && selected.approval_status !== 'APPROVED' && !stop.is_verified && (
                       <div className="row g-2 mt-2">
-                        <div className="col-md-3"><input className="form-control form-control-sm" placeholder="Stop source name" value={stopEvidenceNames[stop.id] || ''} onChange={(event) => setStopEvidenceNames({ ...stopEvidenceNames, [stop.id]: event.target.value })} /></div>
-                        <div className="col-md-3"><input className="form-control form-control-sm" type="url" placeholder="Stop source URL" value={stopEvidence[stop.id] || ''} onChange={(event) => setStopEvidence({ ...stopEvidence, [stop.id]: event.target.value })} /></div>
-                        <div className="col-md-4"><input className="form-control form-control-sm" placeholder="Verification notes" value={stopNotes[stop.id] || ''} onChange={(event) => setStopNotes({ ...stopNotes, [stop.id]: event.target.value })} /></div>
+                        <div className="col-md-3"><label className="visually-hidden" htmlFor={`stop-source-name-${stop.id}`}>Stop source name</label><input id={`stop-source-name-${stop.id}`} className="form-control form-control-sm" placeholder="Stop source name" value={stopEvidenceNames[stop.id] || ''} onChange={(event) => setStopEvidenceNames({ ...stopEvidenceNames, [stop.id]: event.target.value })} /></div>
+                        <div className="col-md-3"><label className="visually-hidden" htmlFor={`stop-source-url-${stop.id}`}>Stop source URL</label><input id={`stop-source-url-${stop.id}`} className="form-control form-control-sm" type="url" placeholder="Stop source URL" value={stopEvidence[stop.id] || ''} onChange={(event) => setStopEvidence({ ...stopEvidence, [stop.id]: event.target.value })} /></div>
+                        <div className="col-md-4"><label className="visually-hidden" htmlFor={`stop-verification-notes-${stop.id}`}>Verification notes</label><input id={`stop-verification-notes-${stop.id}`} className="form-control form-control-sm" placeholder="Verification notes" value={stopNotes[stop.id] || ''} onChange={(event) => setStopNotes({ ...stopNotes, [stop.id]: event.target.value })} /></div>
                         {stop.latitude && stop.longitude && (
                           <>
-                            <div className="col-md-3"><input className="form-control form-control-sm" placeholder="GPS source name" value={gpsSourceNames[stop.id] || ''} onChange={(event) => setGpsSourceNames({ ...gpsSourceNames, [stop.id]: event.target.value })} /></div>
-                            <div className="col-md-3"><input className="form-control form-control-sm" type="url" placeholder="GPS source URL" value={gpsEvidence[stop.id] || ''} onChange={(event) => setGpsEvidence({ ...gpsEvidence, [stop.id]: event.target.value })} /></div>
+                            <div className="col-md-3"><label className="visually-hidden" htmlFor={`gps-source-name-${stop.id}`}>GPS source name</label><input id={`gps-source-name-${stop.id}`} className="form-control form-control-sm" placeholder="GPS source name" value={gpsSourceNames[stop.id] || ''} onChange={(event) => setGpsSourceNames({ ...gpsSourceNames, [stop.id]: event.target.value })} /></div>
+                            <div className="col-md-3"><label className="visually-hidden" htmlFor={`gps-source-url-${stop.id}`}>GPS source URL</label><input id={`gps-source-url-${stop.id}`} className="form-control form-control-sm" type="url" placeholder="GPS source URL" value={gpsEvidence[stop.id] || ''} onChange={(event) => setGpsEvidence({ ...gpsEvidence, [stop.id]: event.target.value })} /></div>
                           </>
                         )}
                         <div className="col-md-2"><button type="button" className="btn btn-sm btn-outline-success w-100" onClick={() => verifyStop(stop)}>Verify</button></div>

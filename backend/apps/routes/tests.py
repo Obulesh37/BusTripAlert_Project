@@ -1,7 +1,11 @@
+from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
+from threading import Barrier
+from unittest import skipUnless
 
 from django.core.cache import cache
-from django.test import TestCase
+from django.db import close_old_connections, connection
+from django.test import TestCase, TransactionTestCase
 from django.utils import timezone
 from rest_framework.test import APIClient
 
@@ -594,3 +598,42 @@ class JourneyManagementAPITests(TestCase):
         self.client_api.force_authenticate(user=self.operator)
         response = self.client_api.post('/api/v1/operator/journeys/', payload, format='json')
         self.assertEqual(response.status_code, 400)
+
+
+@skipUnless(
+    connection.vendor == 'postgresql',
+    'Concurrent schedule locking requires PostgreSQL.',
+)
+class PostgreSQLScheduleConcurrencyTests(TransactionTestCase):
+    def setUp(self):
+        JourneyManagementAPITests.setUp(self)
+
+    def test_concurrent_overlapping_journey_creates_allow_only_one_schedule(self):
+        payload = JourneyManagementAPITests.payload(self)
+        barrier = Barrier(2)
+
+        def create_journey():
+            close_old_connections()
+            try:
+                client = APIClient()
+                client.force_authenticate(user=self.operator)
+                barrier.wait(timeout=10)
+                response = client.post(
+                    '/api/v1/operator/journeys/',
+                    payload,
+                    format='json',
+                )
+                return response.status_code
+            finally:
+                close_old_connections()
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            results = list(executor.map(lambda _index: create_journey(), range(2)))
+
+        self.assertCountEqual(results, [201, 400])
+        self.assertEqual(
+            TripSchedule.objects.filter(bus=self.bus).exclude(
+                status=TripSchedule.Status.CANCELLED,
+            ).count(),
+            1,
+        )

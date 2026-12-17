@@ -1,14 +1,17 @@
+from django.db import transaction
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 
 from apps.accounts.api_views import api_error, api_success
+from apps.accounts.models import User
+from apps.accounts.permissions import IsPassenger
 from apps.bookings.models import JourneyRequest
 from apps.bookings.serializers import JourneyRequestSerializer
 from apps.geography.models import BusStop
 
 
 class JourneyRequestListCreateAPIView(APIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsPassenger]
 
     def get(self, request):
         requests = JourneyRequest.objects.filter(user=request.user).select_related(
@@ -86,12 +89,25 @@ class JourneyRequestListCreateAPIView(APIView):
                 400,
             )
 
-        journey_request = JourneyRequest.objects.create(
-            user=request.user,
-            pickup_stop=pickup,
-            destination_stop=destination,
-            is_demo=is_demo_pair,
-        )
+        with transaction.atomic():
+            User.objects.select_for_update().get(pk=request.user.pk)
+            journey_request = JourneyRequest.objects.filter(
+                user=request.user,
+                pickup_stop=pickup,
+                destination_stop=destination,
+                status=JourneyRequest.Status.SAVED,
+            ).first()
+            if journey_request is not None:
+                return api_success(
+                    'This journey request is already saved.',
+                    {'journey_request': JourneyRequestSerializer(journey_request).data},
+                )
+            journey_request = JourneyRequest.objects.create(
+                user=request.user,
+                pickup_stop=pickup,
+                destination_stop=destination,
+                is_demo=is_demo_pair,
+            )
         return api_success(
             'Demo journey selection saved. This is not a booking.'
             if is_demo_pair

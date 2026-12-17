@@ -147,7 +147,7 @@ export default function JourneySearchPage() {
         </p>
       </header>
 
-      <section className="bta-card p-3 p-md-4 mb-4">
+      <section className="bta-card p-3 p-md-4 mb-4" aria-busy={loadingStops || searching}>
         <form onSubmit={handleSubmit}>
           <div className="row g-3 align-items-end">
             <div className="col-lg-3 col-md-6">
@@ -158,9 +158,17 @@ export default function JourneySearchPage() {
                 value={source}
                 onChange={(event) => setSource(event.target.value)}
                 required
-                disabled={loadingStops || Boolean(locationError)}
+                disabled={loadingStops || Boolean(locationError) || stops.length === 0}
               >
-                <option value="">{loadingStops ? 'Loading verified stops...' : 'Select source stop'}</option>
+                <option value="">
+                  {loadingStops
+                    ? 'Loading verified stops...'
+                    : locationError
+                      ? 'Verified stops unavailable'
+                      : stops.length === 0
+                        ? 'No verified stops available'
+                        : 'Select source stop'}
+                </option>
                 {stops.map((stop) => (
                   <option value={stop.id} key={stop.id}>
                     {stop.name} - {stop.city_name}, {stop.district_name}
@@ -188,9 +196,17 @@ export default function JourneySearchPage() {
                 value={destination}
                 onChange={(event) => setDestination(event.target.value)}
                 required
-                disabled={loadingStops || Boolean(locationError)}
+                disabled={loadingStops || Boolean(locationError) || stops.length === 0}
               >
-                <option value="">{loadingStops ? 'Loading verified stops...' : 'Select destination stop'}</option>
+                <option value="">
+                  {loadingStops
+                    ? 'Loading verified stops...'
+                    : locationError
+                      ? 'Verified stops unavailable'
+                      : stops.length === 0
+                        ? 'No verified stops available'
+                        : 'Select destination stop'}
+                </option>
                 {stops.map((stop) => (
                   <option value={stop.id} key={stop.id}>
                     {stop.name} - {stop.city_name}, {stop.district_name}
@@ -232,7 +248,11 @@ export default function JourneySearchPage() {
               />
             </div>
             <div className="col-lg-3 col-md-6">
-              <button className="btn btn-bta-primary w-100" type="submit" disabled={searching || loadingStops}>
+              <button
+                className="btn btn-bta-primary w-100"
+                type="submit"
+                disabled={searching || loadingStops || Boolean(locationError) || stops.length === 0}
+              >
                 {searching ? 'Searching...' : <><i className="bi bi-search me-2" />Search Buses</>}
               </button>
             </div>
@@ -243,10 +263,15 @@ export default function JourneySearchPage() {
         </form>
       </section>
 
-      {locationError && <div className="alert alert-danger">{locationError}</div>}
+      {locationError && <div className="alert alert-danger" role="alert">{locationError}</div>}
+      {!loadingStops && !locationError && stops.length === 0 && (
+        <div className="alert alert-warning" role="status">
+          No verified stops are available yet. Journey search will be available after authoritative geography has been reviewed and approved.
+        </div>
+      )}
       {error && <div className="alert alert-danger" role="alert">{error}</div>}
       {selectedSource && selectedDestination && source === destination && (
-        <div className="alert alert-warning">Source and destination must be different stops.</div>
+        <div className="alert alert-warning" role="alert">Source and destination must be different stops.</div>
       )}
 
       <div className="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
@@ -271,9 +296,9 @@ export default function JourneySearchPage() {
           Running journeys are those explicitly marked In Progress by the operator. Verified live GPS tracking is not available.
         </div>
       )}
-      {searching && <div className="bta-card p-4 text-center text-secondary">Searching available journeys...</div>}
+      {searching && <div className="bta-card p-4 text-center text-secondary" role="status" aria-live="polite">Searching available journeys…</div>}
       {!searching && searched && journeys.length === 0 && !error && (
-        <div className="bta-card p-4 text-center">
+        <div className="bta-card p-4 text-center" role="status">
           <i className="bi bi-bus-front fs-2 text-secondary" />
           <h3 className="h6 fw-bold mt-2">No matching journeys found</h3>
           <p className="text-muted mb-0">
@@ -282,7 +307,7 @@ export default function JourneySearchPage() {
         </div>
       )}
       {!searched && !searching && (
-        <div className="bta-card p-4 text-center text-secondary">
+        <div className="bta-card p-4 text-center text-secondary" role="status">
           Select verified stops and a date to search actual journeys.
         </div>
       )}

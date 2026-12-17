@@ -80,7 +80,7 @@ The shared JSON set currently contains **0 verified bus stops**. Its two OSM
 bus-stop records are not approved pickup points. The demo CSV is not an
 authoritative substitute for verified shared data.
 
-Authenticated users may save a selection of two such CSV candidates with:
+Authenticated passengers may save a selection of two such CSV candidates with:
 
 ```text
 GET  /api/v1/bookings/journey-requests/
@@ -88,3 +88,7 @@ POST /api/v1/bookings/journey-requests/
 ```
 
 The POST body contains `pickup_stop` and `destination_stop` database IDs. Requests are stored per user in SQLite and listed only to their owner. A CSV candidate selection is explicitly marked as a demo journey request, not a booking. Verified journey selections require both stops to be administrator-verified and approved pickups.
+
+The endpoint rejects requests from non-passenger roles and returns the existing
+saved request when the same passenger repeats the same ordered stop pair. This
+is an idempotent saved selection; it does not reserve a seat or create a ticket.

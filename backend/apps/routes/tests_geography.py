@@ -455,6 +455,7 @@ class RouteMasterAPITests(TestCase):
             call_command('import_route_data', str(data_dir), verbosity=0)
             imported = Route.objects.get(unique_identifier='UNROUTED-IMPORT')
             self.assertEqual(imported.approval_status, Route.ApprovalStatus.PENDING)
+            self.assertIsNone(imported.operator_id)
             self.assertFalse(imported.verified_by_id)
             call_command('import_route_data', str(data_dir), verbosity=0)
             self.assertEqual(
@@ -463,6 +464,7 @@ class RouteMasterAPITests(TestCase):
             )
             imported.refresh_from_db()
             self.assertEqual(imported.approval_status, Route.ApprovalStatus.PENDING)
+            self.assertIsNone(imported.operator_id)
 
     def test_route_import_assigns_only_explicitly_selected_approved_operator(self):
         operator_user = User.objects.create_user(
@@ -523,6 +525,58 @@ class RouteMasterAPITests(TestCase):
         self.assertEqual(route.operator_id, operator.pk)
         self.assertEqual(route.approval_status, Route.ApprovalStatus.PENDING)
         self.assertFalse(route.verified_by_id)
+
+    def test_route_import_preserves_admin_decisions_and_unassigned_ownership(self):
+        operator_user = User.objects.create_user(
+            email='admin-decision-route-operator@example.com',
+            password='RouteImportPass!2026',
+            role=User.Role.OPERATOR,
+        )
+        operator = OperatorProfile.objects.create(
+            user=operator_user,
+            company_name='Approved Test Operator',
+            license_number='ROUTE-IMPORT-ADMIN-001',
+            approval_status=OperatorProfile.ApprovalStatus.APPROVED,
+        )
+        route = Route.objects.create(
+            unique_identifier='ADMIN-DECIDED-IMPORT',
+            name='Administrator-approved route',
+            approval_status=Route.ApprovalStatus.APPROVED,
+            verification_status='VERIFIED',
+            verified_by=self.admin,
+            verified_at=timezone.now(),
+        )
+        with tempfile.TemporaryDirectory() as temp_dir:
+            data_dir = Path(temp_dir)
+            route_data = {
+                'unique_identifier': route.unique_identifier,
+                'name': 'Imported candidate name',
+                'origin': 'Origin',
+                'destination': 'Destination',
+                'provenance': 'https://example.test/route',
+                'provenance_name': 'Test Source',
+                'verification_notes': 'Independent review still required.',
+                'source_accessed': '2026-12-16',
+                'source_license': 'Test license',
+            }
+            (data_dir / 'routes.json').write_text(json.dumps([route_data]), encoding='utf-8')
+            (data_dir / 'route_stops.json').write_text('[]', encoding='utf-8')
+
+            call_command('import_route_data', str(data_dir), verbosity=0)
+            with self.assertRaises(CommandError):
+                call_command(
+                    'import_route_data',
+                    str(data_dir),
+                    '--operator-license-number',
+                    operator.license_number,
+                    verbosity=0,
+                )
+
+        route.refresh_from_db()
+        self.assertEqual(route.name, 'Administrator-approved route')
+        self.assertEqual(route.approval_status, Route.ApprovalStatus.APPROVED)
+        self.assertEqual(route.verified_by_id, self.admin.pk)
+        self.assertIsNone(route.operator_id)
 
     def test_route_import_rejects_unapproved_operator_assignment(self):
         operator_user = User.objects.create_user(
