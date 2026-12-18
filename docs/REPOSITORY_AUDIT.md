@@ -1,25 +1,26 @@
 # Repository Audit: Stages 1–7
 
-Audit follow-up: 2026-12-17
+Audit follow-up: 2026-12-17; status reconciled 2026-12-18
 
 The original 15-stage plan is not in the repository. Existing test comments and
 documentation use different stage labels than this request. The component
 results below therefore use the labels explicitly requested here; they do not
 claim to reconstruct the missing plan. Stage 8 was not started.
 
+The latest verification, clean-clone result, and final blockers are in
+[FINAL_STAGE_1_TO_7_VERIFICATION_REPORT.md](../FINAL_STAGE_1_TO_7_VERIFICATION_REPORT.md).
+
 ## Stage and component results
 
 | Stage / component | Status | Evidence | Fixes in this audit | Remaining blockers |
 |---|---|---|---|---|
-| Stage 1: project foundation | PARTIAL | Django checks, migration-drift checks, backend API workflow, React production build, and unauthenticated browser health/redirect smoke pass. | Setup copy commands preserve an existing `.env`. | Authenticated frontend/API integration is unverified without test credentials; GitHub Actions was not run. |
-| Stage 2: existing auth/RBAC foundation | PASS | Account, JWT, permission, CORS, and passenger-only saved-request access tests are included in the backend suite. | Journey-request read/write endpoints now require a passenger role. | Official stage mapping cannot be confirmed without the plan. |
-| Stage 3: authentication (requested scope) | PARTIAL | Email/password, sessions, JWT access/refresh, rotation, blacklist logout, inactive-user checks, cookie/CSRF tests, and login throttling tests exist. | New frontend uses memory-only access tokens, HttpOnly rotating refresh cookie transport, CSRF token headers, and preserves credentials on transient refresh errors. Password login ignores stale bearer authentication; cookie refresh/logout do likewise, so expired access tokens cannot block cookie operations. Redis is required when `DEBUG=False`. | Legacy API callers can still use JSON refresh tokens; no Redis service or production URL was available. Only unauthenticated browser smoke was possible; no test credentials were documented or provided for login/logout/refresh/role verification. Rate-limit checks can exceed thresholds during concurrent bursts. No frontend test runner is configured. |
-| Stage 4: route ownership | PARTIAL | Importer ownership is opt-in and limited to an approved operator; unassigned routes remain unowned and admin decisions are preserved. | Public operational routes are hidden when an assigned operator is suspended/deactivated; unassigned eligible routes remain discoverable. | No real approved operator or authoritative operational route data was loaded. |
-| Stage 4: routes | PARTIAL | Route verification/approval requires evidence and eligibility; public route APIs filter for eligible routes and current assigned-operator status. | `import_route_data --operator-license-number` explicitly assigns a batch to an active, approved operator and rejects conflicting, admin-decided, or journey-used ownership. | `routes.json` and `route_stops.json` are empty; authoritative operational route evidence is absent. |
-| Stage 4: stops | PARTIAL | Geography hierarchy, source verification, ordered route stops, GPS evidence, and the 15-stop rule have tests. | Operator-less route access no longer raises an attribute error. | `route_stops.json` is empty; only two unverified shared bus-stop candidates exist. |
-| Stage 5: operators/buses/fleets | PARTIAL | Operator registration, admin approval/rejection, owner isolation, fleet CRUD, bus assignment, invalid bus handling, and inactive-bus rules are tested. | Bus/fleet detail writes require approved operators while preserving admin access. | Operational use requires administrator-reviewed operator and bus records; no operational records were loaded or validated in this audit. |
-| Stage 6: journeys | PARTIAL (data/infrastructure-blocked) | Uses `TripSchedule`; APIs validate owner, eligible route, route-section stops, schedules, statuses, and conflicts. A full endpoint workflow test passes with test-only fixtures. | Corrected status transitions, completion timing, ownership, conflict handling, pagination, and local datetime edits. A PostgreSQL-only concurrency regression now exists. | No eligible approved route data. The PostgreSQL test is skipped on SQLite; seat booking/inventory is not implemented (`JourneyRequest` is a saved selection, not a reservation). |
-| Stage 7: customer discovery | PARTIAL (data/infrastructure-blocked) | Search/details/stops filter eligible schedules, ordered sections, dates, status, bus identifiers, and pagination. UI loading, empty, success, and error states exist; fixture workflow reaches search/details/stops. Saved passenger selections are role-restricted and identical repeated pairs are idempotent. | Route-stop endpoint eligibility is consistent with public route detail/search; no-stop, dashboard-loading, and stale route-stop response states are clearer. | No real eligible journey data. Tracking app is a placeholder; live GPS provider/device is not connected. Journey-search/detail UI was not browser-tested; the current shared browser page returned `chrome-error://chromewebdata/`. |
+| Stage 1: project setup and architecture | COMPLETED | Django checks, migration drift checks, clean-clone fresh SQLite migration, and frontend production build passed. | Setup examples and clone instructions are documented. | GitHub Actions is configured but was not run remotely; no commit or push was made. |
+| Stage 2: authentication and role management | COMPLETED | Account, JWT, role, permission, operator approval, and cross-user tests passed in the full suite. | Frontend token/cookie transport and passenger-only saved selection access are implemented. | Authenticated browser login/logout was not separately exercised. |
+| Stage 3: geography master database | BLOCKED | Hierarchy, provenance, verification/import workflows, APIs, UI, and validation tests exist. | Public APIs expose only verified active records; imports do not self-verify. | Only 11 partial candidates are bundled; no bus stop is verified or approved for pickup, and complete authoritative coverage is unavailable. |
+| Stage 4: approved routes, 15+ stops and GPS | BLOCKED | Route ownership, eligibility, ordered stop verification, GPS provenance, approval workflow, and test fixtures are implemented. | Import ownership is opt-in and restricted to a selected active approved operator; admin decisions are preserved. | Route and route-stop source files are empty; no authoritative 15-stop route or timetable was available. |
+| Stage 5: fleet and bus management | COMPLETED | Operator registration/approval, owner isolation, fleet CRUD, bus assignment, validation, and inactive-bus rules passed backend tests. | Bus/fleet writes require approved operators while preserving admin access. | No production fleet records are bundled; records are created by local operators/admins. |
+| Stage 6: journey management | SOFTWARE IMPLEMENTED; DATA BLOCKED | `TripSchedule` APIs and the admin-to-customer workflow pass with test-only fixtures. | Schedule status, ownership, conflict handling, pagination, and validation are covered. | No eligible operational route data. PostgreSQL concurrency test is skipped on SQLite; seat booking/inventory is outside this scope. |
+| Stage 7: customer search and bus discovery | SOFTWARE IMPLEMENTED; DATA BLOCKED | Search/details/stops filter eligible schedules and are fixture-tested; UI loading/empty/error states are implemented. | Route-stop eligibility and current operator status are checked before public exposure. | No real eligible journeys. Live GPS is not implemented; authenticated browser UI verification was not performed. |
 
 ## Real journey data readiness
 
@@ -421,7 +422,11 @@ $env:DATABASE_URL = 'postgresql://<test-user>:<url-encoded-password>@127.0.0.1:5
   features or add them without explicit requirements and external integration
   details.
 
-## Verification snapshot (2026-12-17)
+## Historical verification snapshot (2026-12-17)
+
+The following durations and browser observations are from the earlier audit.
+Use the linked final report for the latest full-suite duration and clean-clone
+verification.
 
 - Final full-suite rerun used Python 3.14 resolved from `PATH` and ran 160 tests
   in 393.761 seconds: 159 passed and one

@@ -4,6 +4,12 @@ Stage 3 maintains the verified geography hierarchy:
 
 `Country -> State -> District -> City/Town/Village -> Locality -> Bus Stop`
 
+**Status: BLOCKED for complete real-world geography.** The hierarchy, evidence
+fields, admin verification workflow, APIs, and import tooling are implemented
+and tested. The bundled records are only a small candidate sample: there are
+no administrator-verified bus stops, and the available locations do not
+provide complete authoritative coverage.
+
 ## Data rules
 
 - No real-world coordinates or locations are created unless an authoritative source supplies them.

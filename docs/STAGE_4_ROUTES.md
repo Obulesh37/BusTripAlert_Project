@@ -2,6 +2,12 @@
 
 Stage 4 manages draft, pending, approved, and rejected routes.
 
+**Status: BLOCKED for real-world route approval.** Route authoring, validation,
+15-stop eligibility, GPS provenance, admin verification/approval, APIs, and
+test-fixture coverage are implemented. The tracked route datasets contain no
+routes or ordered stops, and no authoritative route timetable was available.
+No actual route is eligible or approved.
+
 ## Eligibility
 
 A route can be approved only when it has:

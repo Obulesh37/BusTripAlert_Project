@@ -8,6 +8,31 @@ BusTripAlert is a Django and SQLite web platform for passengers, bus operators, 
 
 ---
 
+## Stages 1–7 Status
+
+The application workflows and test fixtures cover the requested stages, but
+the project is **not fully complete for real-world service**: verified
+geography and sourced route/stop data are unavailable. No synthetic location
+or GPS data is presented as real or approved.
+
+| Stage | Name | Status |
+|---|---|---|
+| 1 | [Project Setup and Architecture](docs/STAGE_1_PROJECT_SETUP.md) | COMPLETED |
+| 2 | [Authentication and Role Management](docs/STAGE_2_AUTHENTICATION_AND_ROLES.md) | COMPLETED |
+| 3 | [Geography Master Database](docs/STAGE_3_GEOGRAPHY.md) | BLOCKED — authoritative geography coverage and administrator-verified records are unavailable |
+| 4 | [Approved Routes, 15+ Stops and GPS](docs/STAGE_4_ROUTES.md) | BLOCKED — no authoritative route timetable or verified 15-stop route data is available |
+| 5 | [Fleet and Bus Management](docs/STAGE_5_FLEET_AND_BUS_MANAGEMENT.md) | COMPLETED — implementation and backend tests pass |
+| 6 | [Journey Management](docs/STAGE_6_JOURNEY_MANAGEMENT.md) | IMPLEMENTED — workflow tests pass with test fixtures; operational use depends on Stage 4 data |
+| 7 | [Customer Search and Bus Discovery](docs/STAGE_7_CUSTOMER_SEARCH.md) | IMPLEMENTED — search workflow tests pass with test fixtures; no real eligible journeys are available |
+
+`COMPLETED` is reserved for stages whose implementation and verification
+criteria pass. Stages 3–4 are not complete, and Stages 6–7 cannot serve real
+journeys until reviewed route data is supplied. See the [final Stage 1–7
+verification report](FINAL_STAGE_1_TO_7_VERIFICATION_REPORT.md) and the
+individual [stage documentation](docs/).
+
+---
+
 ## Features Implemented
 
 ### Authentication

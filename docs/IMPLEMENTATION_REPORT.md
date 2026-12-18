@@ -1,5 +1,11 @@
 # Stage 1–7 Audit Implementation Report
 
+The current stage mapping, latest test results, clean-clone evidence, and final
+blockers are in
+[FINAL_STAGE_1_TO_7_VERIFICATION_REPORT.md](../FINAL_STAGE_1_TO_7_VERIFICATION_REPORT.md);
+that report is authoritative. This file retains the implementation details
+from the 2026-12-17 follow-up.
+
 ## Scope and outcome
 
 This follow-up audited and corrected confirmed Stage 1–7 implementation issues
@@ -148,7 +154,7 @@ data was loaded.
   authenticated telemetry API and timestamped coordinates, plus stale-data
   handling; none is configured here.
 
-## Verification
+## Historical verification (2026-12-17)
 
 Commands were run from the project root unless a working directory is shown.
 The full suite and system/data checks in this follow-up used Python 3.14
@@ -193,15 +199,13 @@ production build is the available frontend verification.
 
 | Stage / requested component | Status | Evidence and remaining work |
 |---|---|---|
-| Stage 1: foundation | PARTIAL | System/migration checks, backend API workflow, production build, and unauthenticated browser health/redirect smoke pass; authenticated frontend/API integration remains untested without credentials. |
-| Stage 2: auth/RBAC foundation | PASS | Backend account, permission, CORS, and passenger-only saved-request access coverage is included in the passing suite. |
-| Stage 3: authentication | PARTIAL | Cookie/CSRF, bearer compatibility, refresh rotation, revocation, expired tokens, and role gates have backend coverage. Login, cookie refresh, and logout ignore stale bearer tokens as appropriate. Authenticated browser flows lack test credentials; shared Redis rate limiting is not verifiable without Redis. |
-| Stage 4: route ownership | PARTIAL | Import assigns owners only when explicitly selected and approved; unassigned routes remain unowned. Assigned routes are no longer public operational data while their operator is suspended/deactivated. No approved operator or authoritative routes were loaded. |
-| Stage 4: routes | PARTIAL | Verification and eligibility rules exist, but there are no authoritative route candidates. Public route endpoints hide ineligible or suspended-owner routes; eligible unassigned routes remain discoverable. |
-| Stage 4: stops | PARTIAL | Ordered verified-stop requirements exist, but route-stop source data is empty and the two bus-stop candidates are unverified. |
-| Stage 5: operators/bus/fleet operations | PARTIAL | Approval/rejection, ownership, and bus/fleet gates are tested. Pending operators cannot modify/deactivate buses or fleets; admin writes remain supported. Real operator and bus records have not been loaded or validated. |
-| Stage 6: journey management | PARTIAL (data/infrastructure-blocked) | Schedule APIs and synthetic workflow pass; no eligible operational route data exists, PostgreSQL concurrency was not run, and booking/seat inventory is not implemented. |
-| Stage 7: customer discovery | PARTIAL (data/infrastructure-blocked) | Search/details/stops and loading/empty/error UI states are implemented and covered at API/build level; saved passenger selections are role-restricted and duplicate pairs are idempotent. No eligible real journeys or live GPS provider exist. Journey-search/detail UI was not browser-tested; the current shared browser page is unavailable. |
+| Stage 1: project setup and architecture | COMPLETED | Clean clone dependency installation, Django checks, fresh SQLite migrations, and frontend production build passed. GitHub Actions is configured but was not run remotely. |
+| Stage 2: authentication and role management | COMPLETED | Authentication, token lifecycle, permissions, role gates, operator approval, and ownership tests passed. Authenticated browser login/logout was not separately exercised. |
+| Stage 3: geography master database | BLOCKED | Models, verification workflows, import/validation, public filters, and UI exist; complete authoritative geography is unavailable and no bundled stop is verified. |
+| Stage 4: approved routes, 15+ stops and GPS | BLOCKED | Eligibility, provenance, verification/approval, APIs, and fixture tests exist; no authoritative route candidates or ordered route stops are bundled. |
+| Stage 5: fleet and bus management | COMPLETED | Approval gating, bus/fleet CRUD, validation, and cross-operator isolation are covered by the passing suite. |
+| Stage 6: journey management | SOFTWARE IMPLEMENTED; DATA BLOCKED | Schedule APIs and the test-fixture workflow pass. No eligible operational routes exist; PostgreSQL concurrency is not verified on SQLite. |
+| Stage 7: customer search and bus discovery | SOFTWARE IMPLEMENTED; DATA BLOCKED | Search/details/stops and UI states are implemented and fixture-tested. No real eligible journeys exist; live GPS is not implemented. |
 
 ## Remaining risks and work
 
